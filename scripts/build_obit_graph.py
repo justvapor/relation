@@ -30,7 +30,7 @@ POSITION_END = re.compile(r"(대표이사|대표|부회장|회장|부사장|사�
 PREFIX = {"전", "前", "현", "現", "겸", "및", "명예"}
 # 단독으로는 기관을 가리키지 못해 다음 단어와 붙여야 하는 앞단어
 JOIN_NEXT = {"법무법인", "사단법인", "재단법인", "학교법인", "사회복지법인", "의료법인", "회계법인", "세무법인",
-             "특허법인", "주식회사", "(주)", "㈜", "주", "유한회사", "합자회사"}
+             "특허법인", "도서출판", "주식회사", "(주)", "㈜", "주", "유한회사", "합자회사"}
 # 지역, 나라 이름으로 시작하면 기관을 특정할 수 없어 소속으로 쓰지 않는다
 PLACES = set("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 "
              "수원 성남 고양 용인 창원 청주 천안 전주 포항 김해 서산 미국 한국 일본 중국 호주 영국 캐나다 독일 프랑스".split())
@@ -285,7 +285,7 @@ def main():
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"
-        "window.RELATION_DATA_OBIT = " + json.dumps(payload, ensure_ascii=False, indent=1) + ";\n",
+        "window.RELATION_DATA_OBIT = " + json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + ";\n",
         encoding="utf-8",
     )
     print(json.dumps(stats, ensure_ascii=False))

@@ -3,26 +3,26 @@
     "chosun": {
       "press": "조선일보",
       "requested": {
-        "since": "2024-01-01",
+        "since": "2013-01-01",
         "until": "2026-12-06"
       },
-      "collected_from": "2024-01-01",
+      "collected_from": "2013-01-02",
       "collected_to": "2026-12-05",
-      "articles": 930,
-      "last_run": "2026-12-06 22:15",
-      "last_run_new": 930
+      "articles": 4312,
+      "last_run": "2026-12-06 22:50",
+      "last_run_new": 3382
     },
     "joongang": {
       "press": "중앙일보",
       "requested": {
-        "since": "2024-01-01",
+        "since": "2013-01-01",
         "until": "2026-12-06"
       },
-      "collected_from": "2024-01-01",
+      "collected_from": "2022-10-28",
       "collected_to": "2026-12-04",
-      "articles": 686,
-      "last_run": "2026-12-06 22:16",
-      "last_run_new": 686
+      "articles": 886,
+      "last_run": "2026-12-06 22:52",
+      "last_run_new": 200
     },
     "mk": {
       "press": "매일경제",

@@ -314,6 +314,8 @@
     clearFocus(); rebuild(); fitView();
   });
   const allBox = document.getElementById("show-all");
+  // 노드가 너무 많으면 한 화면에 그릴 수 없으므로 전체 표시를 숨긴다
+  if (allBox && nodes.length > 3000) allBox.parentElement.hidden = true;
   if (allBox) allBox.addEventListener("change", (e) => {
     showAll = e.target.checked; clearFocus(); rebuild(); fitView();
   });
