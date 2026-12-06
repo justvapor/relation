@@ -1,0 +1,264 @@
+(function () {
+  "use strict";
+
+  const { nodes: rawNodes, links: rawLinks } = window.RELATION_DATA;
+  const META = window.RELATION_META;
+
+  const nodes = rawNodes.map((d) => ({ ...d }));
+  const links = rawLinks.map((d, i) => ({ ...d, id: i }));
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const byName = new Map(nodes.map((n) => [n.name, n]));
+
+  // 인접 리스트 (경로 찾기, 이웃 강조용)
+  const adj = new Map(nodes.map((n) => [n.id, []]));
+  links.forEach((l) => {
+    adj.get(l.source).push({ id: l.target, link: l });
+    adj.get(l.target).push({ id: l.source, link: l });
+  });
+
+  const activeTypes = new Set(Object.keys(META.linkTypes));
+  let focusId = null;
+  let pathLinks = null;
+
+  // ---------- 그래프 ----------
+  const svg = d3.select("#graph");
+  const root = svg.append("g");
+  const zoom = d3.zoom().scaleExtent([0.2, 4]).on("zoom", (e) => root.attr("transform", e.transform));
+  svg.call(zoom).on("dblclick.zoom", null);
+
+  const linkSel = root.append("g").selectAll("line")
+    .data(links).join("line")
+    .attr("class", "link")
+    .attr("stroke", (d) => META.linkTypes[d.type].color)
+    .attr("stroke-width", 1.6)
+    .attr("stroke-dasharray", (d) => META.linkTypes[d.type].dash);
+
+  const labelSel = root.append("g").selectAll("text")
+    .data(links).join("text")
+    .attr("class", "link-label")
+    .attr("text-anchor", "middle")
+    .text((d) => d.label);
+
+  const nodeSel = root.append("g").selectAll("g")
+    .data(nodes).join("g")
+    .attr("class", (d) => "node " + d.kind)
+    .on("click", (e, d) => { e.stopPropagation(); select(d.id, true); })
+    .call(d3.drag()
+      .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+      .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+      .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+
+  nodeSel.filter((d) => d.kind === "person").append("circle")
+    .attr("r", (d) => 6 + Math.min(adj.get(d.id).length, 8))
+    .attr("fill", (d) => META.clusters[d.cluster].color);
+
+  nodeSel.filter((d) => d.kind === "org").append("rect")
+    .attr("x", -8).attr("y", -8).attr("width", 16).attr("height", 16).attr("rx", 3)
+    .attr("fill", (d) => META.clusters[d.cluster].color)
+    .attr("fill-opacity", 0.55);
+
+  nodeSel.append("text").attr("dy", -14).attr("text-anchor", "middle").text((d) => d.name);
+  nodeSel.append("title").text((d) => `${d.name}\n${d.title || ""}`);
+
+  const sim = d3.forceSimulation(nodes)
+    .force("link", d3.forceLink(links).id((d) => d.id)
+      .distance((l) => (l.type === "family" ? 55 : 85))
+      .strength((l) => (l.type === "family" ? 0.9 : 0.5)))
+    .force("charge", d3.forceManyBody().strength(-260))
+    .force("collide", d3.forceCollide(26))
+    .force("x", d3.forceX().strength(0.04))
+    .force("y", d3.forceY().strength(0.06))
+    .on("tick", draw);
+
+  function draw() {
+      linkSel.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
+        .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+      labelSel.attr("x", (d) => (d.source.x + d.target.x) / 2)
+        .attr("y", (d) => (d.source.y + d.target.y) / 2 - 3);
+      nodeSel.attr("transform", (d) => `translate(${d.x},${d.y})`);
+  }
+
+  function fitView(duration = 600, subset = nodes) {
+    const el = svg.node();
+    const w = el.clientWidth, h = el.clientHeight;
+    const pad = subset === nodes ? 0 : 60;
+    const xs = subset.map((n) => n.x), ys = subset.map((n) => n.y);
+    const [x0, x1, y0, y1] = [d3.min(xs), d3.max(xs), d3.min(ys), d3.max(ys)];
+    const k = Math.min(2, 0.9 / Math.max((x1 - x0 + pad) / w, (y1 - y0 + pad) / h));
+    const t = d3.zoomIdentity.translate(w / 2, h / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
+    svg.transition().duration(duration).call(zoom.transform, t);
+  }
+  // 초기 배치를 미리 계산해 첫 화면부터 안정된 그래프를 보여줌
+  sim.stop();
+  sim.tick(300);
+  draw();
+  fitView(0);
+
+  function centerOn(n) {
+    const el = svg.node();
+    const k = Math.max(d3.zoomTransform(el).k, 1.2);
+    const t = d3.zoomIdentity.translate(el.clientWidth / 2, el.clientHeight / 2).scale(k).translate(-n.x, -n.y);
+    svg.transition().duration(500).call(zoom.transform, t);
+  }
+
+  // ---------- 화면 상태 반영 ----------
+  function render() {
+    const visible = (l) => activeTypes.has(l.type);
+    let litNodes = null, litLinks = null;
+
+    if (pathLinks) {
+      litLinks = new Set(pathLinks.map((l) => l.id));
+      litNodes = new Set(pathLinks.flatMap((l) => [l.source.id, l.target.id]));
+    } else if (focusId) {
+      litLinks = new Set();
+      litNodes = new Set([focusId]);
+      adj.get(focusId).forEach(({ id, link }) => {
+        if (visible(link)) { litLinks.add(link.id); litNodes.add(id); }
+      });
+    }
+
+    linkSel
+      .style("display", (d) => (visible(d) || (litLinks && litLinks.has(d.id)) ? null : "none"))
+      .classed("dim", (d) => litLinks && !litLinks.has(d.id))
+      .classed("hl", (d) => litLinks && litLinks.has(d.id));
+    labelSel.classed("show", (d) => litLinks && litLinks.has(d.id));
+    nodeSel
+      .classed("dim", (d) => litNodes && !litNodes.has(d.id))
+      .classed("focus", (d) => d.id === focusId);
+  }
+
+  // ---------- 상세 패널 ----------
+  const detail = document.getElementById("detail");
+  function showDetail(n) {
+    const rels = adj.get(n.id)
+      .map(({ id, link }) => ({ other: byId.get(id), link }))
+      .sort((a, b) => Object.keys(META.linkTypes).indexOf(a.link.type) - Object.keys(META.linkTypes).indexOf(b.link.type));
+
+    const q = encodeURIComponent(n.name + (n.kind === "person" && n.title ? " " + n.title.split(" ")[0] : ""));
+    detail.innerHTML = `
+      <h2>상세 정보</h2>
+      <p class="detail-name">${esc(n.name)}</p>
+      <p class="detail-sub">${esc(n.title || "")}${n.years ? " (" + esc(n.years) + ")" : ""}</p>
+      <ul class="rel-list">
+        ${rels.map(({ other, link }) => `
+          <li>
+            <span class="swatch line" style="background:${META.linkTypes[link.type].color}"></span>
+            ${esc(link.label)} :
+            <a data-id="${other.id}">${esc(other.name)}</a>
+            ${link.note ? `<span class="note">${esc(link.note)}</span>` : ""}
+          </li>`).join("")}
+      </ul>
+      <a class="ext" href="https://ko.wikipedia.org/w/index.php?search=${q}" target="_blank" rel="noopener">위키백과에서 찾아보기</a>`;
+    detail.querySelectorAll("a[data-id]").forEach((a) =>
+      a.addEventListener("click", () => select(a.dataset.id, true)));
+  }
+
+  function select(id, move) {
+    const n = byId.get(id);
+    if (!n) return;
+    focusId = id;
+    pathLinks = null;
+    document.getElementById("path-result").innerHTML = "";
+    showDetail(n);
+    render();
+    if (move) centerOn(n);
+  }
+
+  function clearFocus() {
+    focusId = null;
+    pathLinks = null;
+    document.getElementById("path-result").innerHTML = "";
+    render();
+  }
+  svg.on("click", clearFocus);
+
+  // ---------- 경로 찾기 (BFS) ----------
+  function findPath(fromId, toId) {
+    const prev = new Map([[fromId, null]]);
+    const queue = [fromId];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur === toId) break;
+      for (const { id, link } of adj.get(cur)) {
+        if (!activeTypes.has(link.type) || prev.has(id)) continue;
+        prev.set(id, { from: cur, link });
+        queue.push(id);
+      }
+    }
+    if (!prev.has(toId)) return null;
+    const steps = [];
+    for (let cur = toId; prev.get(cur); cur = prev.get(cur).from) steps.unshift({ ...prev.get(cur), to: cur });
+    return steps;
+  }
+
+  function runPath() {
+    const a = resolve(document.getElementById("path-from").value);
+    const b = resolve(document.getElementById("path-to").value);
+    const out = document.getElementById("path-result");
+    if (!a || !b) { out.innerHTML = "<li>목록에 있는 이름을 입력하세요.</li>"; return; }
+    const steps = findPath(a.id, b.id);
+    if (!steps) { out.innerHTML = "<li>선택한 관계 종류로 연결되는 경로가 없습니다.</li>"; return; }
+
+    focusId = null;
+    pathLinks = steps.map((s) => s.link);
+    out.innerHTML = `<li><strong>${esc(a.name)}</strong></li>` + steps.map((s) =>
+      `<li><span class="rel">${esc(s.link.label)}</span> <strong>${esc(byId.get(s.to).name)}</strong></li>`).join("");
+    render();
+    showDetail(b);
+    fitView(500, [...new Set(pathLinks.flatMap((l) => [l.source, l.target]))]);
+  }
+  document.getElementById("path-go").addEventListener("click", runPath);
+  ["path-from", "path-to"].forEach((id) =>
+    document.getElementById(id).addEventListener("keydown", (e) => { if (e.key === "Enter") runPath(); }));
+
+  // ---------- 검색 ----------
+  function resolve(text) {
+    const t = text.trim();
+    if (!t) return null;
+    return byName.get(t) || nodes.find((n) => n.name.includes(t)) || null;
+  }
+  const datalist = document.getElementById("names");
+  nodes.slice().sort((a, b) => a.name.localeCompare(b.name, "ko")).forEach((n) => {
+    const o = document.createElement("option");
+    o.value = n.name;
+    o.label = n.title || "";
+    datalist.appendChild(o);
+  });
+  const search = document.getElementById("search");
+  const doSearch = () => { const n = resolve(search.value); if (n) select(n.id, true); };
+  search.addEventListener("change", doSearch);
+  search.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+
+  // ---------- 필터 / 범례 ----------
+  const filters = document.getElementById("type-filters");
+  Object.entries(META.linkTypes).forEach(([key, t]) => {
+    const label = document.createElement("label");
+    label.innerHTML = `<input type="checkbox" checked value="${key}"><span class="swatch line" style="background:${t.color}"></span>${esc(t.label)}`;
+    label.querySelector("input").addEventListener("change", (e) => {
+      e.target.checked ? activeTypes.add(key) : activeTypes.delete(key);
+      render();
+    });
+    filters.appendChild(label);
+  });
+
+  const legend = document.getElementById("legend");
+  Object.values(META.clusters).forEach((c) => {
+    legend.insertAdjacentHTML("beforeend", `<span><i class="swatch" style="background:${c.color}"></i>${esc(c.label)}</span>`);
+  });
+  legend.insertAdjacentHTML("beforeend", `<span>원: 인물, 사각형: 기업/기관</span>`);
+
+  // ---------- 컨트롤 ----------
+  document.getElementById("zoom-in").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1.3));
+  document.getElementById("zoom-out").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1 / 1.3));
+  document.getElementById("reset").addEventListener("click", () => { clearFocus(); fitView(); });
+
+  function esc(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // URL 해시로 바로 열기: index.html#이재용
+  const hash = decodeURIComponent(location.hash.slice(1));
+  if (hash) { const n = resolve(hash); if (n) select(n.id, true); }
+
+  render();
+})();

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>대한민국 관계도</title>
+  <meta name="description" content="대한민국 기업인과 기업의 가족, 경영, 투자, 학연 관계를 그래프로 탐색하는 웹사이트">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <h1>대한민국 관계도</h1>
+    <div class="search">
+      <input id="search" type="search" list="names" placeholder="이름 또는 기업 검색" autocomplete="off">
+      <datalist id="names"></datalist>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="graph-wrap">
+      <svg id="graph" role="img" aria-label="관계 그래프"></svg>
+      <div class="graph-controls">
+        <button id="zoom-in" title="확대">+</button>
+        <button id="zoom-out" title="축소">-</button>
+        <button id="reset" title="초기화">초기화</button>
+      </div>
+    </section>
+
+    <aside class="panel">
+      <section class="card">
+        <h2>관계 종류</h2>
+        <div id="type-filters" class="filters"></div>
+      </section>
+
+      <section class="card">
+        <h2>두 사람 사이 경로 찾기</h2>
+        <div class="path-form">
+          <input id="path-from" list="names" placeholder="출발 인물">
+          <input id="path-to" list="names" placeholder="도착 인물">
+          <button id="path-go">찾기</button>
+        </div>
+        <ol id="path-result" class="path-result"></ol>
+      </section>
+
+      <section class="card" id="detail">
+        <h2>상세 정보</h2>
+        <p class="hint">그래프에서 인물이나 기업을 누르거나 검색하세요.</p>
+      </section>
+
+      <section class="card">
+        <h2>그룹</h2>
+        <div id="legend" class="legend"></div>
+      </section>
+    </aside>
+  </main>
+
+  <script src="js/d3.v7.9.0.min.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
