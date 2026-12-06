@@ -62,7 +62,7 @@ def main():
         if key not in nodes:
             nodes[key] = {
                 "id": key, "kind": "person", "name": name, "cluster": "obit",
-                "title": title or ("고인" if deceased else ""),
+                "title": ("고인" + (", " + title if title else "")) if deceased else title,
             }
             if deceased and date:
                 nodes[key]["years"] = f"{date[:4]} 별세"

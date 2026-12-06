@@ -11,6 +11,54 @@
       "articles": 930,
       "last_run": "2026-12-06 22:15",
       "last_run_new": 930
+    },
+    "joongang": {
+      "press": "중앙일보",
+      "requested": {
+        "since": "2024-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2024-01-01",
+      "collected_to": "2026-12-04",
+      "articles": 686,
+      "last_run": "2026-12-06 22:16",
+      "last_run_new": 686
+    },
+    "mk": {
+      "press": "매일경제",
+      "requested": {
+        "since": "2024-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2026-12-04",
+      "collected_to": "2026-12-06",
+      "articles": 3,
+      "last_run": "2026-12-06 22:16",
+      "last_run_new": 3
+    },
+    "hankyung": {
+      "press": "한국경제",
+      "requested": {
+        "since": "2024-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2026-12-02",
+      "collected_to": "2026-12-06",
+      "articles": 20,
+      "last_run": "2026-12-06 22:17",
+      "last_run_new": 20
+    },
+    "yna": {
+      "press": "연합뉴스",
+      "requested": {
+        "since": "2024-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2026-10-04",
+      "collected_to": "2026-12-06",
+      "articles": 344,
+      "last_run": "2026-12-06 22:29",
+      "last_run_new": 345
     }
   }
 }

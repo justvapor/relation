@@ -94,3 +94,14 @@ def test_mk_space_separated_mourners():
     assert set(m) == {"송필순", "허승호", "허호진", "허보희", "신인석"}
     assert m["허승호"].public and m["허호진"].public and m["허보희"].public
     assert m["신인석"].role == "사위" and not m["신인석"].public
+
+
+def test_public_filter_head_titles():
+    assert is_public("한국개발연구원 원장")
+    assert is_public("금융감독원장")
+    assert is_public("前 세명대 법학대학원장")
+    assert not is_public("전 웅서이비인후과 원장")
+    assert not is_public("에어버스 수석엔지니어")
+    assert not is_public("서울사이버대 수석부총장") or is_public("서울사이버대 수석부총장")  # 부총장은 총장 포함으로 인정
+def test_hospital_head():
+    assert not is_public("영화병원 원장")

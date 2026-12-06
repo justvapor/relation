@@ -22,79 +22,104 @@
   let focusId = null;
   let pathLinks = null;
 
+  // ---------- 연결 요소 (어떤 노드끼리 이어져 있는지) ----------
+  const sid = (v) => (typeof v === "object" ? v.id : v);
+  const comp = new Map();
+  nodes.forEach((n) => {
+    if (comp.has(n.id)) return;
+    const stack = [n.id];
+    comp.set(n.id, n.id);
+    while (stack.length) {
+      const cur = stack.pop();
+      adj.get(cur).forEach(({ id }) => { if (!comp.has(id)) { comp.set(id, n.id); stack.push(id); } });
+    }
+  });
+  // 처음 화면: 직접 정리한 관계도와 거기에 이어지는 부고 연결망만
+  const baseComps = new Set(nodes.filter((n) => n.cluster !== "obit").map((n) => comp.get(n.id)));
+  const shownComps = new Set(baseComps);
+  let showAll = false;
+  const isShown = (id) => showAll || shownComps.has(comp.get(id));
+
   // ---------- 그래프 ----------
   const svg = d3.select("#graph");
   const root = svg.append("g");
-  const zoom = d3.zoom().scaleExtent([0.2, 4]).on("zoom", (e) => root.attr("transform", e.transform));
+  const zoom = d3.zoom().scaleExtent([0.05, 4]).on("zoom", (e) => root.attr("transform", e.transform));
   svg.call(zoom).on("dblclick.zoom", null);
+  const linkLayer = root.append("g"), labelLayer = root.append("g"), nodeLayer = root.append("g");
+  let linkSel = linkLayer.selectAll("line"), labelSel = labelLayer.selectAll("text"), nodeSel = nodeLayer.selectAll("g");
+  let visNodes = [];
 
-  const linkSel = root.append("g").selectAll("line")
-    .data(links).join("line")
-    .attr("class", "link")
-    .attr("stroke", (d) => META.linkTypes[d.type].color)
-    .attr("stroke-width", 1.6)
-    .attr("stroke-dasharray", (d) => META.linkTypes[d.type].dash);
-
-  const labelSel = root.append("g").selectAll("text")
-    .data(links).join("text")
-    .attr("class", "link-label")
-    .attr("text-anchor", "middle")
-    .text((d) => d.label);
-
-  const nodeSel = root.append("g").selectAll("g")
-    .data(nodes).join("g")
-    .attr("class", (d) => "node " + d.kind)
-    .on("click", (e, d) => { e.stopPropagation(); select(d.id, true); })
-    .call(d3.drag()
-      .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
-      .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
-      .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
-
-  nodeSel.filter((d) => d.kind === "person").append("circle")
-    .attr("r", (d) => 6 + Math.min(adj.get(d.id).length, 8))
-    .attr("fill", (d) => META.clusters[d.cluster].color);
-
-  nodeSel.filter((d) => d.kind === "org").append("rect")
-    .attr("x", -8).attr("y", -8).attr("width", 16).attr("height", 16).attr("rx", 3)
-    .attr("fill", (d) => META.clusters[d.cluster].color)
-    .attr("fill-opacity", 0.55);
-
-  nodeSel.append("text").attr("dy", -14).attr("text-anchor", "middle").text((d) => d.name);
-  nodeSel.append("title").text((d) => `${d.name}\n${d.title || ""}`);
-
-  const sim = d3.forceSimulation(nodes)
-    .force("link", d3.forceLink(links).id((d) => d.id)
+  const sim = d3.forceSimulation()
+    .force("link", d3.forceLink().id((d) => d.id)
       .distance((l) => (l.type === "family" ? 55 : 85))
       .strength((l) => (l.type === "family" ? 0.9 : 0.5)))
-    .force("charge", d3.forceManyBody().strength(-260))
+    .force("charge", d3.forceManyBody().strength(-260).distanceMax(600))
     .force("collide", d3.forceCollide(26))
     .force("x", d3.forceX().strength(0.04))
     .force("y", d3.forceY().strength(0.06))
-    .on("tick", draw);
+    .on("tick", draw)
+    .stop();
 
-  function draw() {
-      linkSel.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
-        .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
-      labelSel.attr("x", (d) => (d.source.x + d.target.x) / 2)
-        .attr("y", (d) => (d.source.y + d.target.y) / 2 - 3);
-      nodeSel.attr("transform", (d) => `translate(${d.x},${d.y})`);
+  function rebuild(anchor) {
+    visNodes = nodes.filter((n) => isShown(n.id));
+    const visLinks = links.filter((l) => isShown(sid(l.source)) && isShown(sid(l.target)));
+    // 새로 나타나는 노드는 기준점 근처에서 출발
+    const ax = anchor && anchor.x != null ? anchor.x : 0, ay = anchor && anchor.y != null ? anchor.y : 0;
+    visNodes.forEach((n) => { if (n.x == null) { n.x = ax + (Math.random() - 0.5) * 80; n.y = ay + (Math.random() - 0.5) * 80; } });
+
+    linkSel = linkLayer.selectAll("line").data(visLinks, (d) => d.id).join("line")
+      .attr("class", "link")
+      .attr("stroke", (d) => META.linkTypes[d.type].color)
+      .attr("stroke-width", 1.6)
+      .attr("stroke-dasharray", (d) => META.linkTypes[d.type].dash);
+    labelSel = labelLayer.selectAll("text").data(visLinks, (d) => d.id).join("text")
+      .attr("class", "link-label").attr("text-anchor", "middle").text((d) => d.label);
+    nodeSel = nodeLayer.selectAll("g.node").data(visNodes, (d) => d.id).join((enter) => {
+      const g = enter.append("g")
+        .attr("class", (d) => "node " + d.kind + (d.cluster === "obit" ? " obit" : ""))
+        .on("click", (e, d) => { e.stopPropagation(); select(d.id, true); })
+        .call(d3.drag()
+          .on("start", (e, d) => { if (!e.active) sim.alphaTarget(0.3).restart(); d.fx = d.x; d.fy = d.y; })
+          .on("drag", (e, d) => { d.fx = e.x; d.fy = e.y; })
+          .on("end", (e, d) => { if (!e.active) sim.alphaTarget(0); d.fx = null; d.fy = null; }));
+      g.filter((d) => d.kind === "person").append("circle")
+        .attr("r", (d) => 6 + Math.min(adj.get(d.id).length, 8))
+        .attr("fill", (d) => META.clusters[d.cluster].color)
+        .attr("fill-opacity", (d) => (String(d.title).startsWith("고인") ? 0.35 : 1));
+      g.filter((d) => d.kind === "org").append("rect")
+        .attr("x", -8).attr("y", -8).attr("width", 16).attr("height", 16).attr("rx", 3)
+        .attr("fill", (d) => META.clusters[d.cluster].color).attr("fill-opacity", 0.55);
+      g.append("text").attr("dy", -14).attr("text-anchor", "middle").text((d) => d.name);
+      g.append("title").text((d) => `${d.name}\n${d.title || ""}`);
+      return g;
+    });
+
+    sim.nodes(visNodes);
+    sim.force("link").links(visLinks);
+    sim.alpha(1).stop();
+    sim.tick(visNodes.length > 800 ? 200 : 300);
+    draw();
   }
 
-  function fitView(duration = 600, subset = nodes) {
+  function draw() {
+    linkSel.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
+      .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
+    labelSel.attr("x", (d) => (d.source.x + d.target.x) / 2)
+      .attr("y", (d) => (d.source.y + d.target.y) / 2 - 3);
+    nodeSel.attr("transform", (d) => `translate(${d.x},${d.y})`);
+  }
+
+  function fitView(duration = 600, subset = visNodes) {
+    if (!subset.length) return;
     const el = svg.node();
     const w = el.clientWidth, h = el.clientHeight;
-    const pad = subset === nodes ? 0 : 60;
+    const pad = subset === visNodes ? 0 : 80;
     const xs = subset.map((n) => n.x), ys = subset.map((n) => n.y);
     const [x0, x1, y0, y1] = [d3.min(xs), d3.max(xs), d3.min(ys), d3.max(ys)];
-    const k = Math.min(2, 0.9 / Math.max((x1 - x0 + pad) / w, (y1 - y0 + pad) / h));
+    const k = Math.min(1.6, 0.9 / Math.max((x1 - x0 + pad) / w, (y1 - y0 + pad) / h, 1e-6));
     const t = d3.zoomIdentity.translate(w / 2, h / 2).scale(k).translate(-(x0 + x1) / 2, -(y0 + y1) / 2);
     svg.transition().duration(duration).call(zoom.transform, t);
   }
-  // 초기 배치를 미리 계산해 첫 화면부터 안정된 그래프를 보여줌
-  sim.stop();
-  sim.tick(300);
-  draw();
-  fitView(0);
 
   function centerOn(n) {
     const el = svg.node();
@@ -103,6 +128,19 @@
     svg.transition().duration(500).call(zoom.transform, t);
   }
 
+  // 숨겨진 연결망에 속한 노드면 불러와서 다시 그린다
+  function reveal(ids) {
+    const before = shownComps.size;
+    ids.forEach((id) => shownComps.add(comp.get(id)));
+    if (showAll || shownComps.size === before) return false;
+    rebuild(visNodes.length ? { x: d3.max(visNodes, (n) => n.x) + 150, y: 0 } : null);
+    return true;
+  }
+  const componentOf = (id) => visNodes.filter((n) => comp.get(n.id) === comp.get(id));
+
+  rebuild();
+  fitView(0);
+
   // ---------- 화면 상태 반영 ----------
   function render() {
     const visible = (l) => activeTypes.has(l.type);
@@ -110,7 +148,7 @@
 
     if (pathLinks) {
       litLinks = new Set(pathLinks.map((l) => l.id));
-      litNodes = new Set(pathLinks.flatMap((l) => [l.source.id, l.target.id]));
+      litNodes = new Set(pathLinks.flatMap((l) => [sid(l.source), sid(l.target)]));
     } else if (focusId) {
       litLinks = new Set();
       litNodes = new Set([focusId]);
@@ -158,12 +196,14 @@
   function select(id, move) {
     const n = byId.get(id);
     if (!n) return;
+    const revealed = reveal([id]);
     focusId = id;
     pathLinks = null;
     document.getElementById("path-result").innerHTML = "";
     showDetail(n);
     render();
-    if (move) centerOn(n);
+    if (revealed || (move && n.cluster === "obit")) fitView(500, componentOf(id));
+    else if (move) centerOn(n);
   }
 
   function clearFocus() {
@@ -201,29 +241,33 @@
     const steps = findPath(a.id, b.id);
     if (!steps) { out.innerHTML = "<li>선택한 관계 종류로 연결되는 경로가 없습니다.</li>"; return; }
 
+    reveal([a.id, b.id]);
     focusId = null;
     pathLinks = steps.map((s) => s.link);
     out.innerHTML = `<li><strong>${esc(a.name)}</strong></li>` + steps.map((s) =>
       `<li><span class="rel">${esc(s.link.label)}</span> <strong>${esc(byId.get(s.to).name)}</strong></li>`).join("");
     render();
     showDetail(b);
-    fitView(500, [...new Set(pathLinks.flatMap((l) => [l.source, l.target]))]);
+    fitView(500, [...new Set(pathLinks.flatMap((l) => [byId.get(sid(l.source)), byId.get(sid(l.target))]))]);
   }
   document.getElementById("path-go").addEventListener("click", runPath);
   ["path-from", "path-to"].forEach((id) =>
     document.getElementById(id).addEventListener("keydown", (e) => { if (e.key === "Enter") runPath(); }));
 
   // ---------- 검색 ----------
+  // 동명이인은 "이름 (직함)" 으로 구분
+  const nameCount = d3.rollup(nodes, (v) => v.length, (n) => n.name);
+  const keyOf = (n) => (nameCount.get(n.name) > 1 && n.title ? `${n.name} (${n.title})` : n.name);
+  const byKey = new Map(nodes.map((n) => [keyOf(n), n]));
   function resolve(text) {
     const t = text.trim();
     if (!t) return null;
-    return byName.get(t) || nodes.find((n) => n.name.includes(t)) || null;
+    return byKey.get(t) || byName.get(t) || nodes.find((n) => keyOf(n).includes(t)) || null;
   }
   const datalist = document.getElementById("names");
-  nodes.slice().sort((a, b) => a.name.localeCompare(b.name, "ko")).forEach((n) => {
+  nodes.slice().sort((a, b) => keyOf(a).localeCompare(keyOf(b), "ko")).forEach((n) => {
     const o = document.createElement("option");
-    o.value = n.name;
-    o.label = n.title || "";
+    o.value = keyOf(n);
     datalist.appendChild(o);
   });
   const search = document.getElementById("search");
@@ -258,13 +302,24 @@
       <table class="cov"><thead><tr><th>언론사</th><th>기간</th><th>기사</th></tr></thead><tbody>
       ${srcs.map((s) => `<tr><td>${esc(s.press)}</td><td>${esc(s.collected_from || "-")} ~ ${esc(s.collected_to || "-")}</td><td>${s.articles}</td></tr>`).join("")}
       </tbody></table>
-      <p class="hint">부고 ${g.entries || 0}건 중 공인 2명 이상인 ${g.used || 0}건 반영, 인물 ${g.nodes || 0}명, 관계 ${g.links || 0}건</p>`;
+      <p class="hint">부고 ${g.entries || 0}건 중 공인 2명 이상인 ${g.used || 0}건 반영, 인물 ${g.nodes || 0}명, 관계 ${g.links || 0}건.
+      부고 인물은 검색하면 그 사람의 연결망이 그래프에 나타납니다.</p>`;
   }
 
   // ---------- 컨트롤 ----------
   document.getElementById("zoom-in").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1.3));
   document.getElementById("zoom-out").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1 / 1.3));
-  document.getElementById("reset").addEventListener("click", () => { clearFocus(); fitView(); });
+  document.getElementById("reset").addEventListener("click", () => {
+    shownComps.clear(); baseComps.forEach((c) => shownComps.add(c));
+    showAll = false;
+    const box = document.getElementById("show-all");
+    if (box) box.checked = false;
+    clearFocus(); rebuild(); fitView();
+  });
+  const allBox = document.getElementById("show-all");
+  if (allBox) allBox.addEventListener("change", (e) => {
+    showAll = e.target.checked; clearFocus(); rebuild(); fitView();
+  });
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));

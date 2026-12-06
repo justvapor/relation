@@ -29,12 +29,12 @@ REL_RE = re.compile(r"(" + "|".join(sorted(REL_ROLE, key=len, reverse=True)) + r
 # 공인 필터
 PUBLIC_TITLES = [
     "국회의원", "의원", "장관", "차관", "청장", "처장", "도지사", "지사", "시장", "군수",
-    "구청장", "교육감", "대사", "총영사", "비서관", "수석",
+    "구청장", "교육감", "대사", "총영사", "비서관", "수석비서관",
     "대법관", "대법원장", "헌법재판관", "법원장", "검찰총장", "고검장", "지검장", "검사장",
     "회장", "부회장", "사장", "부사장", "대표", "행장", "부행장", "전무", "상무", "사외이사", "감사위원",
     "CEO", "CFO", "CTO",
     "국장", "주필", "논설주간", "편집인", "발행인",
-    "총장", "학장", "이사장", "원장", "기관장",
+    "총장", "학장", "이사장", "기관장",
 ]
 NOT_PUBLIC = ["부장", "차장", "과장", "대리", "팀장", "사원", "회사원", "주무관", "부국장"]
 PRIVATE_PLACES = ["한의원", "치과", "내과", "외과", "의원 원장", "학원", "어린이집", "유치원", "미용", "약국"]
@@ -64,13 +64,17 @@ class Obituary:
 
 
 def is_public(title: str) -> bool:
-    if not title or any(w in title for w in PRIVATE_PLACES):
+    if not title or any(w in title.replace("대학원", "") for w in PRIVATE_PLACES):
         return False
     t = title.replace(" ", "")
     for bad in NOT_PUBLIC:
         if bad in t and not PUBLIC_RE.search(t.replace(bad, "")):
             return False
-    return bool(PUBLIC_RE.search(t))
+    if PUBLIC_RE.search(t):
+        return True
+    # 원장은 연구원, 감독원, 대학원 같은 기관의 장일 때만 인정 (개인 병원, 학원 원장 제외)
+    return bool(re.search(r"(연구원|진흥원|감독원|개발원|정보원|평가원|심사원|대학원|국정원|감사원|공단|공사)\s*(원장|장)$", t)
+                or re.search(r"(?<!병)원원장$", t))
 
 
 def split_top(text: str, seps: str) -> list:
