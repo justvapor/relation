@@ -51,6 +51,7 @@ class Person:
     title: str = ""
     role: str = ""
     public: bool = False
+    rel: str = ""          # 원문의 관계어 (부친, 장인 ...)
 
 
 @dataclass
@@ -107,7 +108,7 @@ def split_people(text: str) -> list:
 def parse_person(text: str):
     text = text.strip()
     # 이름 뒤의 '씨' 제거: "김경한씨(전 ...)", "김창완(...)씨", "홍나영씨"
-    m = re.match(r"^([가-힣]{2,4}?)(?=씨|\s|\(|$)", text)
+    m = re.match(r"^([가-힣]{1,4}?)(?=씨|\s|\(|$)", text)
     if not m:
         return None
     name, rest = m.group(1), text[m.end():].strip()
@@ -131,7 +132,7 @@ def parse_person(text: str):
     return Person(name=name, title=title, public=is_public(title))
 
 
-def parse_group(text: str, role: str) -> list:
+def parse_group(text: str, role: str, rel: str = "") -> list:
     out, surname = [], ""
     for item in split_people(text):
         p = parse_person(item)
@@ -143,8 +144,45 @@ def parse_group(text: str, role: str) -> list:
         if len(p.name) == 3:
             surname = p.name[0]
         p.role = role
+        p.rel = rel
         out.append(p)
     return out
+
+
+MALE_RELS = {"부친", "아버지", "선친", "시부", "시아버지", "장인", "빙부", "남편", "부군", "조부", "외조부"}
+FEMALE_RELS = {"모친", "어머니", "시모", "시어머니", "장모", "빙모", "아내", "부인", "처", "조모", "외조모"}
+
+
+def restore_surnames(deceased, mourners):
+    """'최두식씨 별세, 두식·영식 부친상' 처럼 성을 뺀 이름에 집안 성을 붙인다.
+
+    형제자매는 고인의 성, 자녀와 친손주는 집안의 성(고인이 남성이면 고인 성, 여성이면 남편이나 자녀들의 성).
+    배우자, 사위, 며느리, 외손주는 성이 다를 수 있어 손대지 않는다.
+    """
+    rels = {m.rel for m in mourners}
+    own = deceased.name[0]
+    if rels & MALE_RELS:
+        family = own
+    elif rels & FEMALE_RELS:
+        husband = [m.name for m in mourners if m.rel in ("아내", "부인", "처") and len(m.name) >= 2]
+        kids = [m.name[0] for m in mourners if m.role == "자녀" and len(m.name) == 3]
+        listed = [m.name for m in mourners if m.role == "자녀"]
+        family = (husband[0][0] if husband else max(set(kids), key=kids.count) if kids
+                  # 남편도, 성까지 적힌 자녀도 없으면 맨 앞 자녀의 성 ("김인·인정·인권 모친상")
+                  else listed[0][0] if len(listed) >= 2 and len(listed[0]) >= 2 else "")
+    else:
+        family = ""
+    keep = []
+    for m in mourners:
+        want = own if m.role == "형제자매" else family if m.role in ("자녀", "손주") else ""
+        if len(m.name) == 1:               # "용·현 모친상" 처럼 외자 이름만 적은 경우
+            if not want:
+                continue
+            m.name = want + m.name
+        elif len(m.name) == 2 and want and m.name[0] != want:
+            m.name = want + m.name
+        keep.append(m)
+    mourners[:] = keep
 
 
 def _split_detail(entry: str):
@@ -166,7 +204,7 @@ def parse_entry(entry: str):
         chunk = chunk.strip().rstrip(".")
         if chunk.endswith("별세"):
             p = parse_person(chunk[: -len("별세")].strip())
-            if p:
+            if p and len(p.name) >= 2:
                 p.role = "고인"
                 deceased = p
             pending = ""
@@ -175,10 +213,11 @@ def parse_entry(entry: str):
         if not m:
             pending = chunk
             continue
-        mourners.extend(parse_group(chunk[: m.start()].strip(), REL_ROLE[m.group(1)]))
+        mourners.extend(parse_group(chunk[: m.start()].strip(), REL_ROLE[m.group(1)], m.group(1)))
         pending = ""
     if not deceased:
         return None
+    restore_surnames(deceased, mourners)
     return Obituary(deceased=deceased, mourners=mourners, detail=detail.strip(), raw=entry)
 
 

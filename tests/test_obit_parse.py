@@ -119,3 +119,24 @@ def test_org_of_joins_and_places():
     from build_obit_graph import org_of
     assert org_of("법무법인 율촌 고문") == "법무법인 율촌"
     assert org_of("서울 서대문구청장") == ""
+
+
+def test_restore_omitted_surnames():
+    # 조선일보식: 자녀를 이름만 적음
+    [ob] = parse_article("▲조현종 지티엔이 前 회장 별세, 민재 지티엔이 대표이사·윤영 스위트랜 대표이사 부친상=24일 중앙대병원")
+    assert [m.name for m in ob.mourners] == ["조민재", "조윤영"]
+    # 같은 성으로 시작하는 두 글자 성명은 그대로
+    [ob] = parse_article("▲김선호 前 코레일네트워크 사장 별세, 정진 前 우송대 교수 남편상, 김연 작곡가 부친상=2일")
+    m = {x.role: x.name for x in ob.mourners}
+    assert m["배우자"] == "정진" and m["자녀"] == "김연"
+    # 모친상: 남편 성을 따른다
+    [ob] = parse_article("▲김소연 별세, 허진 전남대 미술학과 교수 아내상, 용 서울대병원 전공의·현 모친상=18일")
+    assert [m.name for m in ob.mourners] == ["허진", "허용", "허현"]
+    # 사위의 두 글자 성명은 건드리지 않음
+    [ob] = parse_article("▲임창생 별세, 정영자 남편상, 임진희 부친상, 김준 경방 대표 장인상=27일")
+    assert [m.name for m in ob.mourners if m.role == "사위"] == ["김준"]
+    # 조부상의 손주 이름
+    [ob] = parse_article("▲민병찬 前 한국공항 사장 별세, 양기 여행사 대표 부친상, 경일 사업·경삼 미국델타항공 근무 조부상=24일")
+    assert [m.name for m in ob.mourners] == ["민양기", "민경일", "민경삼"]
+    [ob] = parse_article("▲고고옥 주부 별세, 김인 대웅제약 고문·인정 前 한국폴리텍대학 학장·인권 현대홈쇼핑 대표이사 사장 모친상=1일")
+    assert [m.name for m in ob.mourners] == ["김인", "김인정", "김인권"]
