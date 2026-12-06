@@ -28,6 +28,7 @@ REL_RE = re.compile(r"(" + "|".join(sorted(REL_ROLE, key=len, reverse=True)) + r
 
 # 공인 필터
 PUBLIC_TITLES = [
+    "대통령", "국무총리", "총리", "국회의장", "총재", "당대표", "원내대표",
     "국회의원", "시의원", "도의원", "구의원", "군의원", "장관", "차관", "청장", "처장", "도지사", "지사", "시장", "군수",
     "구청장", "교육감", "대사", "총영사", "비서관", "수석비서관",
     "대법관", "대법원장", "헌법재판관", "법원장", "검찰총장", "고검장", "지검장", "검사장",
@@ -195,7 +196,9 @@ def _split_detail(entry: str):
 def parse_entry(entry: str):
     entry = entry.strip().lstrip("▲▶■◆").strip()
     entry = re.sub(r"별세\s*\.\s*", "별세, ", entry)
-    if "별세" not in entry:
+    # 옛 지면(1990년대 이전)은 고인 이름 없이 "▲신구범씨(농림수산부 축산국장)부친상=" 처럼 상주만 적는다
+    entry = re.sub(r"(상)\s*[,·]?\s*(?=[가-힣]{2,4}씨)", r"\1, ", entry)
+    if "별세" not in entry and not REL_RE.search(_split_detail(entry)[0].strip()):
         return None
     people_part, detail = _split_detail(entry)
     deceased, mourners, pending = None, [], ""
@@ -216,7 +219,10 @@ def parse_entry(entry: str):
         mourners.extend(parse_group(chunk[: m.start()].strip(), REL_ROLE[m.group(1)], m.group(1)))
         pending = ""
     if not deceased:
-        return None
+        if "별세" in entry or not mourners:
+            return None
+        deceased = Person(name="", role="고인")      # 이름이 적히지 않은 고인
+        return Obituary(deceased=deceased, mourners=mourners, detail=detail.strip(), raw=entry)
     restore_surnames(deceased, mourners)
     return Obituary(deceased=deceased, mourners=mourners, detail=detail.strip(), raw=entry)
 
@@ -229,7 +235,7 @@ def clean(body: str) -> str:
 
 def parse_article(body: str) -> list:
     body = clean(body)
-    parts = [p for p in re.split(r"[▲▶]", body) if "별세" in p]
+    parts = [p for p in re.split(r"[▲▶]", body) if "별세" in p or "상=" in p.replace(" ", "")]
     out = []
     for p in parts:
         ob = parse_entry(" ".join(p.split()))

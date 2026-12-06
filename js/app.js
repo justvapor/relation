@@ -406,11 +406,17 @@
   if (cov && srcs.length) {
     const g = obit.meta.graph || {};
     const f = (v) => (v || 0).toLocaleString();
-    cov.innerHTML = `<h2>부고 수집 범위</h2>
-      <table class="cov"><thead><tr><th>언론사</th><th>기간</th><th>기사</th></tr></thead><tbody>
-      ${srcs.map((s) => `<tr><td>${esc(s.press)}</td><td>${esc(s.collected_from || "-")} ~ ${esc(s.collected_to || "-")}</td><td>${f(s.articles)}</td></tr>`).join("")}
-      </tbody></table>
-      <p class="hint">부고 ${f(g.entries)}건(중복 장례 합치면 ${f(g.obits)}건)에서 공인 ${f(g.public)}명, 관계 ${f(g.links)}건.
+    const row = (s) => `<tr><td>${esc(s.press)}</td><td>${esc(s.collected_from || "-")} ~ ${esc(s.collected_to || "-")}${s.post_ids ? `<br><small>${esc(s.post_ids)}</small>` : ""}</td><td>${f(s.articles)}</td></tr>`;
+    const table = (title, rows) => rows.length ? `<h3>${title}</h3>
+      <table class="cov"><thead><tr><th>매체</th><th>기간</th><th>기사</th></tr></thead><tbody>${rows.map(row).join("")}</tbody></table>` : "";
+    const nl = obit.meta.newslibrary || {};
+    const nlRows = (kind) => Object.entries(nl[kind] || {}).map(([press, v]) => ({ press, ...v }));
+    cov.innerHTML = `<h2>수집 범위</h2>
+      ${table("부고", srcs)}
+      ${table("부음 (네이버 뉴스 라이브러리, 옛 지면)", nlRows("obituaries"))}
+      ${table("결혼란", Object.values(obit.meta.weddings || {}))}
+      ${table("결혼 기사 (네이버 뉴스 라이브러리, 옛 지면)", nlRows("weddings"))}
+      <p class="hint">부고 ${f(g.entries)}건(중복 장례 합치면 ${f(g.obits)}건), 결혼 ${f(g.weddings)}건에서 공인 ${f(g.public)}명, 관계 ${f(g.links)}건.
       비공개 연결 인물 ${f(g.bridges)}명. 섬 ${f(islands.length)}개.</p>`;
   }
 

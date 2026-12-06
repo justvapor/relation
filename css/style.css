@@ -120,6 +120,8 @@ button:hover { border-color: var(--accent); }
 .cov { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
 .cov th, .cov td { text-align: left; padding: 4px 2px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .cov td:last-child, .cov th:last-child { text-align: right; }
+#coverage h3 { font-size: 13px; margin: 10px 0 4px; color: var(--muted, #888); font-weight: 600; }
+.cov small { color: var(--muted, #888); }
 .ext { display: inline-block; margin-top: 10px; color: var(--accent); font-size: 13px; }
 
 /* 그래프 */

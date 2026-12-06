@@ -8,6 +8,9 @@
   이름, 직함, 기사 링크는 출력에 남기지 않는다.
 - 고인은 유족을 잇는 중심 노드다. 고인 본인이 공인이면 그 사람 노드와 합친다.
 - 공인이 2명 이상 들어 있는 연결망만 남기고, 아무것도 잇지 않는 고인, 비공개 노드는 뺀다.
+- 결혼 소식(data/weddings*.jsonl)은 "부모 - 신랑 - 신부 - 부모" 로 잇는다. 신랑신부가 공인이 아니면
+  결혼 1건마다 비공개 노드로 넣어 두 집안만 이어 준다.
+- 네이버 뉴스 라이브러리(1999년 이전 지면) 부음과 결혼 기사도 같은 규칙으로 넣는다.
 
 사용: python3 scripts/build_obit_graph.py
 """
@@ -20,8 +23,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from obit_parse import parse_article  # noqa: E402
+from wedding_parse import parse_wedding_text  # noqa: E402
 
 SRC = ROOT / "data" / "obituaries.jsonl"
+SRCS = [SRC, ROOT / "data" / "obituaries_newslibrary.jsonl"]
+WED_SRCS = [ROOT / "data" / "weddings.jsonl", ROOT / "data" / "weddings_newslibrary.jsonl"]
 OUT = ROOT / "js" / "data.obit.js"
 
 POSITION_END = re.compile(r"(대표이사|대표|부회장|회장|부사장|사장|전무|상무|이사장|이사|부행장|행장|총장|학장|원장|"
@@ -78,7 +84,8 @@ def load_obits():
     merged = []           # [{deceased, mourners{name: Person}, date, sources[]}]
     by_name = {}
     stats = {"articles": 0, "entries": 0}
-    for line in SRC.read_text(encoding="utf-8").splitlines():
+    lines = [line for path in SRCS if path.exists() for line in path.read_text(encoding="utf-8").splitlines()]
+    for line in lines:
         if not line.strip():
             continue
         art = json.loads(line)
@@ -88,13 +95,14 @@ def load_obits():
             names = {m.name for m in ob.mourners}
             d = date.fromisoformat(art["date"])
             target = None
-            for cand in by_name.get(ob.deceased.name, []):
+            for cand in (by_name.get(ob.deceased.name, []) if ob.deceased.name else []):
                 other = set(cand["mourners"])
                 small = min(len(names), len(other)) or 1
                 if abs((cand["date"] - d).days) <= 7 and len(names & other) / small >= 0.5:
                     target = cand
                     break
-            src = {"press": art.get("press", ""), "date": art["date"], "url": art.get("url", "")}
+            src = {"press": art.get("press", ""), "date": art["date"], "url": art.get("url", ""),
+                   "via": art.get("via", "")}
             if target is None:
                 target = {"deceased": ob.deceased, "mourners": {}, "date": d, "sources": []}
                 merged.append(target)
@@ -107,6 +115,33 @@ def load_obits():
                     target["mourners"][m.name] = m
             target["sources"].append(src)
     return merged, stats
+
+
+def load_weddings():
+    """결혼 소식을 읽어 같은 결혼(신랑신부 이름이 같음)끼리 합친다."""
+    out, seen = [], {}
+    stats = {"wedding_articles": 0, "wedding_entries": 0}
+    for path in WED_SRCS:
+        if not path.exists():
+            continue
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            art = json.loads(line)
+            stats["wedding_articles"] += 1
+            column = not art.get("via")       # 결혼란은 글 전체가 결혼 소식
+            for w in parse_wedding_text(art["body"], column=column):
+                stats["wedding_entries"] += 1
+                key = tuple(sorted((w.a.child.name, w.b.child.name)))
+                src = {"press": art.get("press", ""), "date": art.get("date", ""), "url": art.get("url", ""),
+                       "via": art.get("via", "")}
+                if key in seen:
+                    seen[key]["sources"].append(src)
+                    continue
+                rec = {"w": w, "sources": [src]}
+                seen[key] = rec
+                out.append(rec)
+    return out, stats
 
 
 def main():
@@ -137,6 +172,11 @@ def main():
         return None
 
     obits, stats = load_obits()
+    weddings, wstats = load_weddings()
+    stats.update(wstats)
+    curated_by_name = {}
+    for e in existing:
+        curated_by_name.setdefault(e["name"], []).append(e["id"])
 
     # 비공개 인물은 서로 다른 장례 2건 이상에 나올 때만 연결 인물로 쓴다
     occurrences = {}
@@ -145,6 +185,12 @@ def main():
             k = identity(m)
             if k and k.startswith("priv|"):
                 occurrences.setdefault(k, set()).add(i)
+    for j, rec in enumerate(weddings):
+        for side in (rec["w"].a, rec["w"].b):
+            for p in side.parents:
+                k = identity(p)
+                if k and k.startswith("priv|"):
+                    occurrences.setdefault(k, set()).add(("w", j))
     bridges = {k for k, v in occurrences.items() if len(v) >= 2}
 
     nodes, edges = {}, []     # edges: (person_key, hub_id, role, obit_index)
@@ -170,6 +216,32 @@ def main():
                     people[k] = m
             edges.append((k, hub, m.role, i))
 
+    # 결혼: 부모 - 신랑/신부 - 부모
+    wed_edges = []          # (a, b, label, wedding_index)
+    for j, rec in enumerate(weddings):
+        w = rec["w"]
+        kids = []
+        for tag, side in (("a", w.a), ("b", w.b)):
+            pk = [(identity(p), p) for p in side.parents]
+            pk = [(k, p) for k, p in pk if k and (not k.startswith("priv|") or k in bridges)]
+            c = side.child
+            ck = identity(c) if c.public else None
+            ids = curated_by_name.get(c.name, [])
+            if not ck and len(ids) == 1 and any(not k.startswith("priv|") for k, _ in pk):
+                ck = ids[0]          # 기존 관계도에 이미 있는 인물 (예: 정의선)
+            if not ck:
+                ck = f"wed_{j}_{tag}"
+            elif not ck.startswith("priv|") and ck not in existing_ids:
+                people.setdefault(ck, c)
+            for k, p in pk:
+                if not k.startswith("priv|"):
+                    people.setdefault(k, p)
+                    if p.title and len(p.title) > len(people[k].title):
+                        people[k] = p
+                wed_edges.append((k, ck, side.rel or "자녀", j))
+            kids.append(ck)
+        wed_edges.append((kids[0], kids[1], "배우자", j))
+
     # 소속 기관 노드: 같은 기관에 속한 공인 2명 이상이면 기관 노드로 묶는다 (비공개 인물은 소속도 남기지 않음)
     org_members = {}
     for k, p in people.items():
@@ -190,7 +262,7 @@ def main():
     for a, b, _ in org_edges:
         adj.setdefault(a, set()).add(b)
         adj.setdefault(b, set()).add(a)
-    for a, b, _, _ in edges:
+    for a, b, _, _ in edges + wed_edges:
         adj.setdefault(a, set()).add(b)
         adj.setdefault(b, set()).add(a)
     is_public = lambda k: k in existing_ids or k.startswith("ob_") or k in existing_org_ids  # noqa: E731
@@ -235,10 +307,14 @@ def main():
                 nodes[anon_ids[k]] = {"id": anon_ids[k], "kind": "person", "name": "비공개",
                                       "cluster": "anon", "title": "비공개 연결 인물", "anon": True}
             return anon_ids[k]
+        if k.startswith("wed_"):
+            nodes.setdefault(k, {"id": k, "kind": "person", "name": "비공개", "cluster": "anon",
+                                 "title": "비공개 신랑신부", "anon": True})
+            return k
         if k.startswith("dec_"):
             ob = obits[i]
             d = ob["deceased"]
-            nodes.setdefault(k, {"id": k, "kind": "person", "name": d.name, "cluster": "obit",
+            nodes.setdefault(k, {"id": k, "kind": "person", "name": d.name or "고인", "cluster": "obit",
                                  "title": "고인" + (", " + d.title if d.title else ""),
                                  "years": f"{ob['date'].year} 별세"})
             return k
@@ -265,11 +341,34 @@ def main():
         src = obits[i]["sources"][0]
         link = {"source": sa, "target": sb, "type": "family", "label": role}
         if not a.startswith("priv|"):
-            link.update(note=f"{src['press']} 부고 {src['date']}", url=src["url"])
+            via = " (네이버 뉴스 라이브러리)" if src.get("via") else ""
+            link.update(note=f"{src['press']}{via} 부고 {src['date']}", url=src["url"])
         else:
             link.update(note="비공개 인물 경유 연결")
         links.append(link)
 
+    wed_used = set()
+    for a, b, label, j in wed_edges:
+        if a not in keep or b not in keep:
+            continue
+        sa, sb = node_for(a), node_for(b)
+        if (sa, sb, label) in seen:
+            continue
+        seen.add((sa, sb, label))
+        wed_used.add(j)
+        src = weddings[j]["sources"][0]
+        when = src["date"][:4] if src["date"] else ""
+        link = {"source": sa, "target": sb, "type": "family", "label": label}
+        if a.startswith("priv|"):
+            link.update(note="비공개 인물 경유 연결")
+        else:
+            via = " (네이버 뉴스 라이브러리)" if src.get("via") else ""
+            link.update(note=f"{src['press']}{via} 결혼 {src['date'] or ''}".strip(), url=src["url"])
+        if when:
+            link["year"] = when
+        links.append(link)
+
+    stats.update(weddings=len(weddings), weddings_used=len(wed_used))
     stats.update(obits=len(obits), used=len({e[3] for e in edges if e[0] in keep and e[1] in keep}),
                  bridges=len(anon_ids), nodes=len(nodes), links=len(links),
                  public=sum(1 for n in nodes.values() if n["cluster"] == "obit" and not n["title"].startswith("고인")))
@@ -282,6 +381,9 @@ def main():
     log_path = ROOT / "data" / "collection_log.json"
     meta = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {"sources": {}}
     meta["graph"] = stats
+    nl = ROOT / "data" / "newslibrary_log.json"
+    if nl.exists():
+        meta["newslibrary"] = json.loads(nl.read_text(encoding="utf-8"))
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"
