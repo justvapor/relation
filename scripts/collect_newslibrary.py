@@ -35,7 +35,10 @@ DELAY = 0.4
 def query(cache: Path, kw, year, office, page):
     f = cache / f"{office}_{year}_{kw}_{page}.json"
     if f.exists():
-        return json.loads(f.read_text(encoding="utf-8"))
+        try:
+            return json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:
+            pass                      # 쓰다 만 캐시는 다시 받는다
     params = {"keyword": kw, "page": page, "startDate": f"{year}-01-01", "endDate": f"{year}-12-31", "order": "",
               "detailCode": DETAIL, "pageSize": 200, "officeId": office, "includeSectionId": ""}
     url = API + "?" + urllib.parse.urlencode(params)
@@ -52,7 +55,9 @@ def query(cache: Path, kw, year, office, page):
                     "articles": [{k: a.get(k) for k in ("articleId", "publishDate", "translatedTitle", "translatedContent",
                                                          "editNo", "pageNo", "printNo", "publishType", "officeId")}
                                  for a in arts]}
-            f.write_text(json.dumps(slim, ensure_ascii=False), encoding="utf-8")
+            tmp = f.with_suffix(".tmp")
+            tmp.write_text(json.dumps(slim, ensure_ascii=False), encoding="utf-8")
+            tmp.replace(f)
             return slim
         except Exception as e:  # noqa: BLE001
             err = e
