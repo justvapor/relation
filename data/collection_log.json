@@ -104,11 +104,11 @@
         "since": "1990-01-01",
         "until": "2026-12-06"
       },
-      "collected_from": "2009-04-05",
+      "collected_from": "2007-01-21",
       "collected_to": "2025-11-27",
-      "articles": 350,
-      "last_run": "2026-12-07 01:46",
-      "last_run_new": 350
+      "articles": 450,
+      "last_run": "2026-12-07 01:52",
+      "last_run_new": 450
     }
   }
 }
