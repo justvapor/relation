@@ -106,7 +106,13 @@ button:hover { border-color: var(--accent); }
 .rel-list a { color: var(--accent); text-decoration: none; cursor: pointer; font-weight: 600; }
 .rel-list .note { display: block; color: var(--muted); font-size: 12px; }
 .rel-list a.src { font-weight: 400; font-size: 12px; }
-.show-all { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.island-list { max-height: 260px; overflow-y: auto; margin-top: 8px; }
+.island { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; cursor: pointer; }
+.island .isize { color: var(--muted); white-space: nowrap; }
+#island-count { font-size: 12px; margin-bottom: 6px; }
+/* 멀리서 볼 때: 이름표는 정리한 인물과 강조된 노드만 */
+#graph.far .node.obit text { display: none; }
+#graph.far .node.obit.lit text, #graph.far .node.focus text { display: block; }
 #coverage:empty { display: none; }
 .cov { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
 .cov th, .cov td { text-align: left; padding: 4px 2px; border-bottom: 1px solid var(--line); white-space: nowrap; }

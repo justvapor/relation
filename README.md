@@ -79,6 +79,8 @@ python3 scripts/collect_obits.py --since 2024-01-01 --until 2026-12-06
 python3 scripts/build_obit_graph.py
 ```
 
+그래프를 만든 뒤 `scripts/layout_islands.js`(Node.js)가 자동으로 실행되어 섬(서로 이어진 연결망)마다 좌표를 미리 계산하고 이름을 붙입니다. 섬 이름은 그 섬에서 가장 많은 사람이 속한 기관 두 곳으로 짓고, 기관이 없으면 가장 연결이 많은 인물 이름을 씁니다. 사이트는 처음에 가장 큰 섬을 보여 주고, 오른쪽 "섬 선택"에서 다른 섬을 함께 켤 수 있습니다.
+
 ```bash
 python3 -m pytest -q tests
 ```

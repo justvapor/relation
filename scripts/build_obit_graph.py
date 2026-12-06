@@ -289,6 +289,9 @@ def main():
         encoding="utf-8",
     )
     print(json.dumps(stats, ensure_ascii=False))
+    # 섬 배치와 이름 붙이기 (Node.js 필요)
+    import subprocess
+    subprocess.run(["node", str(ROOT / "scripts" / "layout_islands.js")], check=True)
 
 
 if __name__ == "__main__":
