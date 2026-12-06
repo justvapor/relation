@@ -1,0 +1,16 @@
+{
+  "sources": {
+    "chosun": {
+      "press": "조선일보",
+      "requested": {
+        "since": "2024-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2024-01-01",
+      "collected_to": "2026-12-05",
+      "articles": 930,
+      "last_run": "2026-12-06 22:15",
+      "last_run_new": 930
+    }
+  }
+}
