@@ -106,6 +106,10 @@ button:hover { border-color: var(--accent); }
 .rel-list a { color: var(--accent); text-decoration: none; cursor: pointer; font-weight: 600; }
 .rel-list .note { display: block; color: var(--muted); font-size: 12px; }
 .rel-list a.src { font-weight: 400; font-size: 12px; }
+#coverage:empty { display: none; }
+.cov { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
+.cov th, .cov td { text-align: left; padding: 4px 2px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.cov td:last-child, .cov th:last-child { text-align: right; }
 .ext { display: inline-block; margin-top: 10px; color: var(--accent); font-size: 13px; }
 
 /* 그래프 */

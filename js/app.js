@@ -249,6 +249,18 @@
   });
   legend.insertAdjacentHTML("beforeend", `<span>원: 인물, 사각형: 기업/기관</span>`);
 
+  // ---------- 부고 수집 범위 ----------
+  const cov = document.getElementById("coverage");
+  const srcs = obit.meta ? Object.values(obit.meta.sources) : [];
+  if (cov && srcs.length) {
+    const g = obit.meta.graph || {};
+    cov.innerHTML = `<h2>부고 수집 범위</h2>
+      <table class="cov"><thead><tr><th>언론사</th><th>기간</th><th>기사</th></tr></thead><tbody>
+      ${srcs.map((s) => `<tr><td>${esc(s.press)}</td><td>${esc(s.collected_from || "-")} ~ ${esc(s.collected_to || "-")}</td><td>${s.articles}</td></tr>`).join("")}
+      </tbody></table>
+      <p class="hint">부고 ${g.entries || 0}건 중 공인 2명 이상인 ${g.used || 0}건 반영, 인물 ${g.nodes || 0}명, 관계 ${g.links || 0}건</p>`;
+  }
+
   // ---------- 컨트롤 ----------
   document.getElementById("zoom-in").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1.3));
   document.getElementById("zoom-out").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1 / 1.3));

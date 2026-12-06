@@ -53,11 +53,12 @@ def main():
                 return e["id"]
         return None
 
-    def person_id(name, title, deceased=False, date=""):
+    def person_id(name, title, deceased=False, date="", family=""):
         ex = match_existing(name, title)
         if ex:
             return ex
-        key = f"ob_{name}_{org_of(title) or ('고인' + date if deceased else '')}"
+        # 고인은 같은 부고가 여러 언론사에 실려도 하나로 합쳐지도록 유족 이름 묶음으로 구분한다
+        key = f"ob_{name}_{family}" if deceased else f"ob_{name}_{org_of(title)}"
         if key not in nodes:
             nodes[key] = {
                 "id": key, "kind": "person", "name": name, "cluster": "obit",
@@ -84,7 +85,8 @@ def main():
                 continue
             stats["used"] += 1
             d = ob.deceased
-            did = person_id(d.name, d.title, deceased=True, date=art.get("date", ""))
+            family = "".join(sorted(m.name for m in public))
+            did = person_id(d.name, d.title, deceased=True, date=art.get("date", ""), family=family)
             for m in public:
                 mid = person_id(m.name, m.title)
                 k = (mid, did, m.role)
@@ -97,7 +99,11 @@ def main():
                     "url": art.get("url", ""),
                 })
 
-    payload = {"nodes": list(nodes.values()), "links": links}
+    log_path = ROOT / "data" / "collection_log.json"
+    meta = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {"sources": {}}
+    meta["graph"] = {"articles": stats["articles"], "entries": stats["entries"], "used": stats["used"],
+                     "nodes": len(nodes), "links": len(links)}
+    payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"
         "window.RELATION_DATA_OBIT = " + json.dumps(payload, ensure_ascii=False, indent=1) + ";\n",

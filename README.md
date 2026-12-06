@@ -52,6 +52,27 @@ GitHub Pages에 그대로 올려도 동작합니다. D3는 `js/d3.v7.9.0.min.js`
 - 공인 필터: 기업 대표, 상무 이상 임원, 은행장과 부행장, 장차관, 국회의원, 지자체장, 검사장급 이상, 언론사 국장 이상, 대학 총장과 학장, 공공기관장만 노드로 올립니다. 한 부고에 공인이 2명 이상 있을 때만 반영하고, 나머지 가족은 저장하지 않습니다.
 - 관계마다 언론사, 날짜, 기사 링크를 남깁니다.
 
+### 수집
+
+```bash
+python3 scripts/collect_obits.py --since 2024-01-01 --until 2026-12-06
+```
+
+- 대상: 조선일보, 중앙일보, 연합뉴스, 한국경제, 매일경제 (`--sources chosun,joongang,yna,hankyung,mk`로 선택 가능)
+- 기간을 넓힐 때는 `--since`만 더 과거로 바꿔 다시 실행하면 됩니다. 이미 받은 기사는 URL 기준으로 합쳐집니다.
+- 언론사별 실제 수집 기간과 기사 수는 `data/collection_log.json`에 기록되고, 사이트 오른쪽 "부고 수집 범위" 카드에도 표시됩니다.
+- 부고 문장만 저장하고 기사 전문은 저장하지 않습니다. 요청 사이에 1초씩 쉽니다.
+
+언론사별로 과거로 내려갈 수 있는 깊이가 다릅니다.
+
+| 언론사 | 수집 경로 | 과거 데이터 |
+| --- | --- | --- |
+| 조선일보 | 콘텐츠 API (`/national/obituary-personnel`) | 약 2013년까지 |
+| 중앙일보 | `/people/death?page=N` 목록 | 약 2022년까지 |
+| 연합뉴스 | `/people/obituary-notice/N` 목록 | 최근 약 3개월 |
+| 한국경제 | `/people?page=N` 목록 (연합뉴스 부고 전재) | 최근 수일 |
+| 매일경제 | `/news/society/movements-obituary` 첫 화면 | 최근 수일 |
+
 `data/obituaries.jsonl`의 한 줄 형식은 `data/obituaries.sample.jsonl`을 보면 됩니다.
 
 ```bash

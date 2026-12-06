@@ -47,3 +47,50 @@ def test_org_of():
     assert org_of("전 바사건설 회장") == "바사건설"
     assert org_of("차카일보 편집국장") == "차카일보"
     assert org_of("삼성전자 회장") == "삼성전자"
+
+
+# 아래는 각 언론사 표기 형식을 그대로 옮긴 실제 부고 문장입니다.
+def test_yonhap_format_with_age():
+    body = ("▲ 신태선(향년 81세)씨 별세, 구창길(전 북대구농협이사)씨 부인상, "
+            "구종모(서울 더사랑교회 담임목사)·구경모(무영종합건축사사무소 상무)·구국모(서울사이버대 수석부총장)씨 모친상, "
+            "고경량·이혜원·박현선(에프원코리아 과장)씨 시모상 = 5일 오전 1시, 대구 파티마병원 장례식장")
+    [ob] = parse_article(body)
+    assert ob.deceased.name == "신태선" and ob.deceased.title == ""
+    m = {x.name: x for x in ob.mourners}
+    assert m["구창길"].role == "배우자"
+    assert m["구경모"].public and m["구경모"].title == "무영종합건축사사무소 상무"
+    assert m["구국모"].public
+    assert not m["박현선"].public and m["박현선"].role == "며느리"
+
+
+def test_chosun_format_html_inline_titles():
+    body = ("▲<b>이수임</b> 별세, <b>안정식</b> 오성정밀화학 대표 아내상, <b>안준석</b> 오성정밀화학 상무·<b>안준희</b>·"
+            "<b>안준호</b> 모친상, 송준우 장모상, 정다운 시모상=29일6시22분 삼성서울병원")
+    [ob] = parse_article(body)
+    m = {x.name: x for x in ob.mourners}
+    assert m["안정식"].title == "오성정밀화학 대표" and m["안정식"].role == "배우자"
+    assert m["안준석"].title == "오성정밀화학 상무" and m["안준석"].public
+    assert m["안준희"].role == "자녀" and not m["안준희"].public
+    assert m["송준우"].role == "사위"
+
+
+def test_joongang_format_omitted_surnames():
+    body = ("▶김경한씨(전 대전 MBC 상무이사) 별세, 김욱동·혁동·명동씨 부친상=9일 서울성모병원 "
+            "▶조옥정씨 별세, 양현주·정문·재석씨(신촌세브란스병원 신장내과 교수) 모친상, 김진곤·최성안씨 장모상, "
+            "김성희씨 시어머니상=8일 신촌세브란스병원")
+    a, b = parse_article(body)
+    assert a.deceased.name == "김경한" and a.deceased.public
+    assert [x.name for x in a.mourners] == ["김욱동", "김혁동", "김명동"]
+    assert [x.name for x in b.mourners][:3] == ["양현주", "양정문", "양재석"]
+    assert b.mourners[2].title == "신촌세브란스병원 신장내과 교수"
+    assert b.mourners[-1].role == "며느리"
+
+
+def test_mk_space_separated_mourners():
+    body = ("▲허정씨 별세, 송필순씨 배우자상, 허승호(전 한국신문잉크 사장) 허호진(SMR효상 전무) "
+            "허보희씨(한온시스템 사외이사) 부친상, 신인석씨(중앙대 경영학부 교수) 장인상=4일 서울성모병원")
+    [ob] = parse_article(body)
+    m = {x.name: x for x in ob.mourners}
+    assert set(m) == {"송필순", "허승호", "허호진", "허보희", "신인석"}
+    assert m["허승호"].public and m["허호진"].public and m["허보희"].public
+    assert m["신인석"].role == "사위" and not m["신인석"].public
