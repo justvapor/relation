@@ -1,8 +1,10 @@
 (function () {
   "use strict";
 
-  const { nodes: rawNodes, links: rawLinks } = window.RELATION_DATA;
   const META = window.RELATION_META;
+  const obit = window.RELATION_DATA_OBIT || { nodes: [], links: [] };
+  const rawNodes = window.RELATION_DATA.nodes.concat(obit.nodes);
+  const rawLinks = window.RELATION_DATA.links.concat(obit.links);
 
   const nodes = rawNodes.map((d) => ({ ...d }));
   const links = rawLinks.map((d, i) => ({ ...d, id: i }));
@@ -145,7 +147,7 @@
             <span class="swatch line" style="background:${META.linkTypes[link.type].color}"></span>
             ${esc(link.label)} :
             <a data-id="${other.id}">${esc(other.name)}</a>
-            ${link.note ? `<span class="note">${esc(link.note)}</span>` : ""}
+            ${link.note ? `<span class="note">${esc(link.note)}${link.url ? ` <a class="src" href="${esc(link.url)}" target="_blank" rel="noopener">기사</a>` : ""}</span>` : ""}
           </li>`).join("")}
       </ul>
       <a class="ext" href="https://ko.wikipedia.org/w/index.php?search=${q}" target="_blank" rel="noopener">위키백과에서 찾아보기</a>`;

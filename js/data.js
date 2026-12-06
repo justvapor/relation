@@ -180,7 +180,8 @@ window.RELATION_META = {
     sk:        { label: "SK",         color: "#d4a017" },
     lotte:     { label: "롯데",       color: "#8e5cd9" },
     tech:      { label: "IT/스타트업", color: "#2b9348" },
-    vc:        { label: "투자사/해외", color: "#6c7a89" }
+    vc:        { label: "투자사/해외", color: "#6c7a89" },
+    obit:      { label: "부고 수집",  color: "#a0785a" }
   },
   linkTypes: {
     family:     { label: "가족",       color: "#d9534f", dash: null },
