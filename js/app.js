@@ -9,7 +9,6 @@
   const nodes = rawNodes.map((d) => ({ ...d }));
   const links = rawLinks.map((d, i) => ({ ...d, id: i }));
   const byId = new Map(nodes.map((n) => [n.id, n]));
-  const byName = new Map(nodes.map((n) => [n.name, n]));
 
   // 인접 리스트 (경로 찾기, 이웃 강조용)
   const adj = new Map(nodes.map((n) => [n.id, []]));
@@ -24,21 +23,12 @@
 
   // ---------- 연결 요소 (어떤 노드끼리 이어져 있는지) ----------
   const sid = (v) => (typeof v === "object" ? v.id : v);
-  const comp = new Map();
-  nodes.forEach((n) => {
-    if (comp.has(n.id)) return;
-    const stack = [n.id];
-    comp.set(n.id, n.id);
-    while (stack.length) {
-      const cur = stack.pop();
-      adj.get(cur).forEach(({ id }) => { if (!comp.has(id)) { comp.set(id, n.id); stack.push(id); } });
-    }
-  });
-  // 처음 화면: 직접 정리한 관계도와 거기에 이어지는 부고 연결망만
-  const baseComps = new Set(nodes.filter((n) => n.cluster !== "obit").map((n) => comp.get(n.id)));
-  const shownComps = new Set(baseComps);
+  // 처음 화면: 직접 정리한 관계도만. 부고 인물은 검색하거나 경로를 찾을 때 필요한 만큼 펼친다.
+  const isObit = (n) => n.cluster === "obit" || n.cluster === "anon";
+  const baseIds = new Set(nodes.filter((n) => !isObit(n)).map((n) => n.id));
+  const shownIds = new Set(baseIds);
   let showAll = false;
-  const isShown = (id) => showAll || shownComps.has(comp.get(id));
+  const isShown = (id) => showAll || shownIds.has(id);
 
   // ---------- 그래프 ----------
   const svg = d3.select("#graph");
@@ -128,15 +118,19 @@
     svg.transition().duration(500).call(zoom.transform, t);
   }
 
-  // 숨겨진 연결망에 속한 노드면 불러와서 다시 그린다
-  function reveal(ids) {
-    const before = shownComps.size;
-    ids.forEach((id) => shownComps.add(comp.get(id)));
-    if (showAll || shownComps.size === before) return false;
-    rebuild(visNodes.length ? { x: d3.max(visNodes, (n) => n.x) + 150, y: 0 } : null);
+  // 숨겨진 노드를 펼쳐서 다시 그린다. withNeighbors 면 바로 이웃까지.
+  function reveal(ids, withNeighbors) {
+    const before = shownIds.size;
+    ids.forEach((id) => {
+      shownIds.add(id);
+      if (withNeighbors) adj.get(id).forEach(({ id: o }) => shownIds.add(o));
+    });
+    if (showAll || shownIds.size === before) return false;
+    const anchor = ids.map((id) => byId.get(id)).find((n) => n.x != null);
+    rebuild(anchor || (visNodes.length ? { x: d3.max(visNodes, (n) => n.x) + 150, y: 0 } : null));
     return true;
   }
-  const componentOf = (id) => visNodes.filter((n) => comp.get(n.id) === comp.get(id));
+  const neighborhood = (id) => [byId.get(id), ...adj.get(id).map(({ id: o }) => byId.get(o))].filter((n) => isShown(n.id));
 
   rebuild();
   fitView(0);
@@ -188,7 +182,8 @@
             ${link.note ? `<span class="note">${esc(link.note)}${link.url ? ` <a class="src" href="${esc(link.url)}" target="_blank" rel="noopener">기사</a>` : ""}</span>` : ""}
           </li>`).join("")}
       </ul>
-      <a class="ext" href="https://ko.wikipedia.org/w/index.php?search=${q}" target="_blank" rel="noopener">위키백과에서 찾아보기</a>`;
+      ${n.anon ? `<p class="hint">두 집안을 잇는 일반인이라 이름과 소속을 표시하지 않습니다.</p>`
+        : `<a class="ext" href="https://ko.wikipedia.org/w/index.php?search=${q}" target="_blank" rel="noopener">위키백과에서 찾아보기</a>`}`;
     detail.querySelectorAll("a[data-id]").forEach((a) =>
       a.addEventListener("click", () => select(a.dataset.id, true)));
   }
@@ -196,13 +191,13 @@
   function select(id, move) {
     const n = byId.get(id);
     if (!n) return;
-    const revealed = reveal([id]);
+    const revealed = reveal([id], true);
     focusId = id;
     pathLinks = null;
     document.getElementById("path-result").innerHTML = "";
     showDetail(n);
     render();
-    if (revealed || (move && n.cluster === "obit")) fitView(500, componentOf(id));
+    if (revealed || (move && isObit(n))) fitView(500, neighborhood(id));
     else if (move) centerOn(n);
   }
 
@@ -241,7 +236,7 @@
     const steps = findPath(a.id, b.id);
     if (!steps) { out.innerHTML = "<li>선택한 관계 종류로 연결되는 경로가 없습니다.</li>"; return; }
 
-    reveal([a.id, b.id]);
+    reveal([a.id, b.id, ...steps.map((s) => s.to)], false);
     focusId = null;
     pathLinks = steps.map((s) => s.link);
     out.innerHTML = `<li><strong>${esc(a.name)}</strong></li>` + steps.map((s) =>
@@ -258,14 +253,15 @@
   // 동명이인은 "이름 (직함)" 으로 구분
   const nameCount = d3.rollup(nodes, (v) => v.length, (n) => n.name);
   const keyOf = (n) => (nameCount.get(n.name) > 1 && n.title ? `${n.name} (${n.title})` : n.name);
-  const byKey = new Map(nodes.map((n) => [keyOf(n), n]));
+  const searchable = nodes.filter((n) => !n.anon);
+  const byKey = new Map(searchable.map((n) => [keyOf(n), n]));
   function resolve(text) {
     const t = text.trim();
     if (!t) return null;
-    return byKey.get(t) || byName.get(t) || nodes.find((n) => keyOf(n).includes(t)) || null;
+    return byKey.get(t) || searchable.find((n) => keyOf(n).includes(t)) || null;
   }
   const datalist = document.getElementById("names");
-  nodes.slice().sort((a, b) => keyOf(a).localeCompare(keyOf(b), "ko")).forEach((n) => {
+  searchable.slice().sort((a, b) => keyOf(a).localeCompare(keyOf(b), "ko")).forEach((n) => {
     const o = document.createElement("option");
     o.value = keyOf(n);
     datalist.appendChild(o);
@@ -302,15 +298,16 @@
       <table class="cov"><thead><tr><th>언론사</th><th>기간</th><th>기사</th></tr></thead><tbody>
       ${srcs.map((s) => `<tr><td>${esc(s.press)}</td><td>${esc(s.collected_from || "-")} ~ ${esc(s.collected_to || "-")}</td><td>${s.articles}</td></tr>`).join("")}
       </tbody></table>
-      <p class="hint">부고 ${g.entries || 0}건 중 공인 2명 이상인 ${g.used || 0}건 반영, 인물 ${g.nodes || 0}명, 관계 ${g.links || 0}건.
-      부고 인물은 검색하면 그 사람의 연결망이 그래프에 나타납니다.</p>`;
+      <p class="hint">부고 ${g.entries || 0}건(중복 장례 합치면 ${g.obits || 0}건)에서 공인 ${g.public || 0}명, 관계 ${g.links || 0}건.
+      비공개 연결 인물 ${g.bridges || 0}명. 가장 큰 연결망 ${g.largest || 0}명.
+      부고 인물은 검색하거나 경로를 찾으면 그래프에 펼쳐집니다.</p>`;
   }
 
   // ---------- 컨트롤 ----------
   document.getElementById("zoom-in").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1.3));
   document.getElementById("zoom-out").addEventListener("click", () => svg.transition().call(zoom.scaleBy, 1 / 1.3));
   document.getElementById("reset").addEventListener("click", () => {
-    shownComps.clear(); baseComps.forEach((c) => shownComps.add(c));
+    shownIds.clear(); baseIds.forEach((id) => shownIds.add(id));
     showAll = false;
     const box = document.getElementById("show-all");
     if (box) box.checked = false;

@@ -105,3 +105,17 @@ def test_public_filter_head_titles():
     assert not is_public("서울사이버대 수석부총장") or is_public("서울사이버대 수석부총장")  # 부총장은 총장 포함으로 인정
 def test_hospital_head():
     assert not is_public("영화병원 원장")
+
+
+def test_filter_false_positives_from_real_data():
+    assert not is_public("조선일보 CS응암센터 대표")
+    assert not is_public("서울 같은마음정신건강의학과의원 정신과 전문의")
+    assert not is_public("서울 서초구청장 후보")
+    assert is_public("서울 중랑구의원")
+    assert is_public("더불어민주당 국회의원")
+
+
+def test_org_of_joins_and_places():
+    from build_obit_graph import org_of
+    assert org_of("법무법인 율촌 고문") == "법무법인 율촌"
+    assert org_of("서울 서대문구청장") == ""

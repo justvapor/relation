@@ -16,6 +16,8 @@ window.RELATION_DATA = {
     { id: "ljh", kind: "person", name: "이재현", cluster: "cj", title: "CJ그룹 회장", years: "1960-" },
     { id: "lmhe", kind: "person", name: "이명희", cluster: "shinsegae", title: "신세계그룹 총괄회장", years: "1943-" },
     { id: "jyj", kind: "person", name: "정용진", cluster: "shinsegae", title: "신세계그룹 회장", years: "1968-" },
+    { id: "jje", kind: "person", name: "정재은", cluster: "shinsegae", title: "신세계그룹 명예회장" },
+    { id: "jyk", kind: "person", name: "정유경", cluster: "shinsegae", title: "(주)신세계 회장", years: "1972-" },
 
     // 현대
     { id: "jjy", kind: "person", name: "정주영", cluster: "hyundai", title: "현대그룹 창업주", years: "1915-2001" },
@@ -93,6 +95,11 @@ window.RELATION_DATA = {
     { source: "hrh", target: "ljy", type: "family", label: "모자" },
     { source: "lmh", target: "ljh", type: "family", label: "부자", note: "이재현은 이맹희의 장남" },
     { source: "lmhe", target: "jyj", type: "family", label: "모자", note: "정용진은 이명희의 장남" },
+    { source: "lmhe", target: "jje", type: "family", label: "배우자" },
+    { source: "jje", target: "jyj", type: "family", label: "부자" },
+    { source: "lmhe", target: "jyk", type: "family", label: "모녀" },
+    { source: "jyj", target: "jyk", type: "family", label: "남매" },
+    { source: "jyk", target: "o_ssg", type: "management", label: "회장", note: "2024 (주)신세계 회장 승진" },
     { source: "ljy", target: "ljh", type: "family", label: "사촌" },
     { source: "ljy", target: "jyj", type: "family", label: "고종사촌" },
 
@@ -181,7 +188,8 @@ window.RELATION_META = {
     lotte:     { label: "롯데",       color: "#8e5cd9" },
     tech:      { label: "IT/스타트업", color: "#2b9348" },
     vc:        { label: "투자사/해외", color: "#6c7a89" },
-    obit:      { label: "부고 수집",  color: "#a0785a" }
+    obit:      { label: "부고 수집",  color: "#a0785a" },
+    anon:      { label: "비공개 연결", color: "#9aa0a6" }
   },
   linkTypes: {
     family:     { label: "가족",       color: "#d9534f", dash: null },

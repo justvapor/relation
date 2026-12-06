@@ -1,16 +1,20 @@
 """수집된 부고(data/obituaries.jsonl)를 그래프 데이터(js/data.obit.js)로 변환한다.
 
 규칙
-- 한 부고에서 공인(직함 필터 통과)이 2명 이상일 때만 반영한다. 고인 본인이 공인이면 고인도 센다.
-- 공인이 아닌 상주는 저장하지 않는다.
-- 고인은 관계를 잇는 중심 노드로 넣는다. 고인 노드에는 이름, 직함, 별세일만 둔다.
-- 같은 이름이고 직함의 소속이 겹치면 같은 사람으로 본다. 기존 관계도(js/data.js)의 인물과도 이렇게 맞춘다.
+- 같은 장례가 여러 언론사에 실린 경우 하나로 합친다(고인 이름이 같고 유족 이름이 절반 이상 겹치며 7일 이내).
+- 같은 이름이고 소속이 같으면 같은 사람으로 본다. 기존 관계도(js/data.js) 인물과도 이렇게 맞춘다.
+- 공인(직함 필터 통과)은 이름과 직함을 그대로 쓴다.
+- 공인이 아니어도 소속이 있고 서로 다른 부고 2건 이상에 나와 두 집안을 잇는 사람은 "비공개 연결 인물"로 넣는다.
+  이름, 직함, 기사 링크는 출력에 남기지 않는다.
+- 고인은 유족을 잇는 중심 노드다. 고인 본인이 공인이면 그 사람 노드와 합친다.
+- 공인이 2명 이상 들어 있는 연결망만 남기고, 아무것도 잇지 않는 고인, 비공개 노드는 뺀다.
 
 사용: python3 scripts/build_obit_graph.py
 """
 import json
 import re
 import sys
+from datetime import date
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,15 +28,43 @@ POSITION_END = re.compile(r"(대표이사|대표|부회장|회장|부사장|사�
                           r"장관|차관|청장|처장|국회의원|의원|국장|주필|대사|시장|도지사|군수|구청장|교육감|검사장|법원장|"
                           r"CEO|CFO|CTO)$")
 PREFIX = {"전", "前", "현", "現", "겸", "및", "명예"}
+# 단독으로는 기관을 가리키지 못해 다음 단어와 붙여야 하는 앞단어
+JOIN_NEXT = {"법무법인", "사단법인", "재단법인", "학교법인", "사회복지법인", "의료법인", "회계법인", "세무법인",
+             "특허법인", "주식회사", "(주)", "㈜", "주", "유한회사", "합자회사"}
+# 지역, 나라 이름으로 시작하면 기관을 특정할 수 없어 소속으로 쓰지 않는다
+PLACES = set("서울 부산 대구 인천 광주 대전 울산 세종 경기 강원 충북 충남 전북 전남 경북 경남 제주 "
+             "수원 성남 고양 용인 창원 청주 천안 전주 포항 김해 서산 미국 한국 일본 중국 호주 영국 캐나다 독일 프랑스".split())
 
 
 def org_of(title: str) -> str:
-    """'전 가나전자 대표이사' -> '가나전자'"""
-    for tok in title.replace("(", " ").replace(")", " ").split():
+    """'전 가나전자 대표이사' -> '가나전자', '법무법인 율촌 고문' -> '법무법인 율촌'"""
+    toks = [t for t in re.split(r"[\s(),]+", title) if t]
+    i = 0
+    while i < len(toks):
+        tok = toks[i]
         if tok in PREFIX or POSITION_END.search(tok):
+            i += 1
             continue
+        if tok in PLACES:
+            return ""
+        if tok in JOIN_NEXT:
+            return f"{tok} {toks[i + 1]}" if i + 1 < len(toks) and not POSITION_END.search(toks[i + 1]) else ""
         return tok
     return ""
+
+
+# 부고 속 소속을 기존 관계도의 기업집단 노드로 묶는 규칙
+GROUP_ORG = {"현대자동차": "o_hmg", "현대차": "o_hmg", "현대자동차그룹": "o_hmg", "기아": "o_hmg", "현대모비스": "o_hmg",
+             "네이버": "o_naver", "NAVER": "o_naver", "카카오": "o_kakao", "넥슨": "o_nexon", "엔씨소프트": "o_nc",
+             "크래프톤": "o_krafton", "쿠팡": "o_coupang", "우아한형제들": "o_woowa", "비바리퍼블리카": "o_toss", "토스": "o_toss"}
+GROUP_PREFIX = [("삼성", "o_samsung"), ("LG", "o_lg"), ("SK", "o_sk"), ("롯데", "o_lotte"), ("CJ", "o_cj"),
+                ("신세계", "o_ssg"), ("이마트", "o_ssg"), ("카카오", "o_kakao")]
+
+
+def norm_org(org: str) -> str:
+    org = re.sub(r"^(\(주\)|㈜|주식회사|주)\s*|(\(주\)|㈜)$", "", org.strip())
+    org = org.strip("·,.")
+    return org if len(org) >= 2 else ""
 
 
 def load_existing():
@@ -41,10 +73,49 @@ def load_existing():
     return [{"id": i, "name": n, "title": t} for i, n, t in nodes]
 
 
+def load_obits():
+    """부고를 읽어 같은 장례끼리 합친다."""
+    merged = []           # [{deceased, mourners{name: Person}, date, sources[]}]
+    by_name = {}
+    stats = {"articles": 0, "entries": 0}
+    for line in SRC.read_text(encoding="utf-8").splitlines():
+        if not line.strip():
+            continue
+        art = json.loads(line)
+        stats["articles"] += 1
+        for ob in parse_article(art["body"]):
+            stats["entries"] += 1
+            names = {m.name for m in ob.mourners}
+            d = date.fromisoformat(art["date"])
+            target = None
+            for cand in by_name.get(ob.deceased.name, []):
+                other = set(cand["mourners"])
+                small = min(len(names), len(other)) or 1
+                if abs((cand["date"] - d).days) <= 7 and len(names & other) / small >= 0.5:
+                    target = cand
+                    break
+            src = {"press": art.get("press", ""), "date": art["date"], "url": art.get("url", "")}
+            if target is None:
+                target = {"deceased": ob.deceased, "mourners": {}, "date": d, "sources": []}
+                merged.append(target)
+                by_name.setdefault(ob.deceased.name, []).append(target)
+            elif ob.deceased.title and not target["deceased"].title:
+                target["deceased"] = ob.deceased
+            for m in ob.mourners:
+                old = target["mourners"].get(m.name)
+                if old is None or (m.title and not old.title):
+                    target["mourners"][m.name] = m
+            target["sources"].append(src)
+    return merged, stats
+
+
 def main():
+    if not SRC.exists():
+        print(f"{SRC} 가 없습니다. 먼저 수집기를 실행하세요.")
+        return
     existing = load_existing()
-    nodes, links, seen_links = {}, [], set()
-    stats = {"articles": 0, "entries": 0, "used": 0}
+    existing_ids = {e["id"] for e in existing}
+    existing_org_ids = set(re.findall(r'\{ id: "(o_[^"]+)", kind: "org"', (ROOT / "js" / "data.js").read_text(encoding="utf-8")))
 
     def match_existing(name, title):
         org = org_of(title)
@@ -53,64 +124,171 @@ def main():
                 return e["id"]
         return None
 
-    def person_id(name, title, deceased=False, date="", family=""):
-        ex = match_existing(name, title)
+    def identity(p):
+        """사람을 부고 사이에서 같은 사람으로 이어 줄 열쇠. 확인할 수 없으면 None."""
+        ex = match_existing(p.name, p.title)
         if ex:
             return ex
-        # 고인은 같은 부고가 여러 언론사에 실려도 하나로 합쳐지도록 유족 이름 묶음으로 구분한다
-        key = f"ob_{name}_{family}" if deceased else f"ob_{name}_{org_of(title)}"
-        if key not in nodes:
-            nodes[key] = {
-                "id": key, "kind": "person", "name": name, "cluster": "obit",
-                "title": ("고인" + (", " + title if title else "")) if deceased else title,
-            }
-            if deceased and date:
-                nodes[key]["years"] = f"{date[:4]} 별세"
-        return key
+        org = org_of(p.title)
+        if p.public:
+            return f"ob_{p.name}_{org or p.title.replace(' ', '')}"
+        if not p.public and org and len(p.title.split()) >= 2:
+            return f"priv|{p.name}|{org}"
+        return None
 
-    if not SRC.exists():
-        print(f"{SRC} 가 없습니다. 먼저 수집기를 실행하세요.")
-        return
+    obits, stats = load_obits()
 
-    for line in SRC.read_text(encoding="utf-8").splitlines():
-        if not line.strip():
+    # 비공개 인물은 서로 다른 장례 2건 이상에 나올 때만 연결 인물로 쓴다
+    occurrences = {}
+    for i, ob in enumerate(obits):
+        for m in ob["mourners"].values():
+            k = identity(m)
+            if k and k.startswith("priv|"):
+                occurrences.setdefault(k, set()).add(i)
+    bridges = {k for k, v in occurrences.items() if len(v) >= 2}
+
+    nodes, edges = {}, []     # edges: (person_key, hub_id, role, obit_index)
+    people = {}               # key -> Person (공인)
+    for i, ob in enumerate(obits):
+        parts = []
+        for m in ob["mourners"].values():
+            k = identity(m)
+            if k and (not k.startswith("priv|") or k in bridges):
+                parts.append((k, m))
+        dk = identity(ob["deceased"]) if ob["deceased"].public else None
+        if not parts and not dk:
             continue
-        art = json.loads(line)
-        stats["articles"] += 1
-        for ob in parse_article(art["body"]):
-            stats["entries"] += 1
-            public = [m for m in ob.mourners if m.public]
-            count = len(public) + (1 if ob.deceased.public else 0)
-            if count < 2:
+        hub = dk or f"dec_{i}"
+        if dk:
+            people.setdefault(dk, ob["deceased"])
+        for k, m in parts:
+            if k == hub:
                 continue
-            stats["used"] += 1
-            d = ob.deceased
-            family = "".join(sorted(m.name for m in public))
-            did = person_id(d.name, d.title, deceased=True, date=art.get("date", ""), family=family)
-            for m in public:
-                mid = person_id(m.name, m.title)
-                k = (mid, did, m.role)
-                if k in seen_links:
-                    continue
-                seen_links.add(k)
-                links.append({
-                    "source": mid, "target": did, "type": "family", "label": m.role,
-                    "note": f"{art.get('press', '')} 부고 {art.get('date', '')}".strip(),
-                    "url": art.get("url", ""),
-                })
+            if not k.startswith("priv|"):
+                people.setdefault(k, m)
+                if m.title and len(m.title) > len(people[k].title):
+                    people[k] = m
+            edges.append((k, hub, m.role, i))
+
+    # 소속 기관 노드: 같은 기관에 속한 공인 2명 이상이면 기관 노드로 묶는다 (비공개 인물은 소속도 남기지 않음)
+    org_members = {}
+    for k, p in people.items():
+        if k in existing_ids:
+            continue
+        org = norm_org(org_of(p.title))
+        if org:
+            org_members.setdefault(org, set()).add(k)
+    org_edges = []
+    for org, ms in org_members.items():
+        oid = GROUP_ORG.get(org) or next((v for pre, v in GROUP_PREFIX if org.startswith(pre)), None) or f"org_{org}"
+        if len(ms) >= 2 or oid in existing_org_ids:
+            for k in ms:
+                org_edges.append((k, oid, org))
+
+    # 연결망 계산
+    adj = {}
+    for a, b, _ in org_edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    for a, b, _, _ in edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    is_public = lambda k: k in existing_ids or k.startswith("ob_") or k in existing_org_ids  # noqa: E731
+
+    def prune(adj):
+        changed = True
+        while changed:
+            changed = False
+            for k in list(adj):
+                if len(adj[k]) <= 1 and not is_public(k):
+                    for o in adj.pop(k):
+                        if o in adj:
+                            adj[o].discard(k)
+                    changed = True
+        return adj
+
+    adj = prune(adj)
+    comp, keep = {}, set()
+    for k in adj:
+        if k in comp:
+            continue
+        stack, members = [k], []
+        comp[k] = k
+        while stack:
+            cur = stack.pop()
+            members.append(cur)
+            for o in adj[cur]:
+                if o not in comp:
+                    comp[o] = k
+                    stack.append(o)
+        if sum(1 for m in members if is_public(m)) >= 2:
+            keep.update(members)
+
+    anon_ids, links, seen = {}, [], set()
+
+    def node_for(k, i=None):
+        if k in existing_ids:
+            return k
+        if k.startswith("priv|"):
+            if k not in anon_ids:
+                anon_ids[k] = f"anon_{len(anon_ids) + 1}"
+                nodes[anon_ids[k]] = {"id": anon_ids[k], "kind": "person", "name": "비공개",
+                                      "cluster": "anon", "title": "비공개 연결 인물", "anon": True}
+            return anon_ids[k]
+        if k.startswith("dec_"):
+            ob = obits[i]
+            d = ob["deceased"]
+            nodes.setdefault(k, {"id": k, "kind": "person", "name": d.name, "cluster": "obit",
+                                 "title": "고인" + (", " + d.title if d.title else ""),
+                                 "years": f"{ob['date'].year} 별세"})
+            return k
+        p = people[k]
+        nodes.setdefault(k, {"id": k, "kind": "person", "name": p.name, "cluster": "obit", "title": p.title})
+        return k
+
+    for k, oid, org in org_edges:
+        if k not in keep or oid not in keep:
+            continue
+        if oid not in existing_org_ids:
+            nodes.setdefault(oid, {"id": oid, "kind": "org", "name": org, "cluster": "obit", "title": "소속 기관"})
+        sa = node_for(k)
+        links.append({"source": sa, "target": oid, "type": "management", "label": "소속",
+                      "note": people[k].title})
+
+    for a, b, role, i in edges:
+        if a not in keep or b not in keep:
+            continue
+        sa, sb = node_for(a, i), node_for(b, i)
+        if (sa, sb, role) in seen:
+            continue
+        seen.add((sa, sb, role))
+        src = obits[i]["sources"][0]
+        link = {"source": sa, "target": sb, "type": "family", "label": role}
+        if not a.startswith("priv|"):
+            link.update(note=f"{src['press']} 부고 {src['date']}", url=src["url"])
+        else:
+            link.update(note="비공개 인물 경유 연결")
+        links.append(link)
+
+    stats.update(obits=len(obits), used=len({e[3] for e in edges if e[0] in keep and e[1] in keep}),
+                 bridges=len(anon_ids), nodes=len(nodes), links=len(links),
+                 public=sum(1 for n in nodes.values() if n["cluster"] == "obit" and not n["title"].startswith("고인")))
+    sizes = {}
+    for k in keep:
+        sizes[comp[k]] = sizes.get(comp[k], 0) + 1
+    stats["largest"] = max(sizes.values()) if sizes else 0
+    stats["components"] = len(sizes)
 
     log_path = ROOT / "data" / "collection_log.json"
     meta = json.loads(log_path.read_text(encoding="utf-8")) if log_path.exists() else {"sources": {}}
-    meta["graph"] = {"articles": stats["articles"], "entries": stats["entries"], "used": stats["used"],
-                     "nodes": len(nodes), "links": len(links)}
+    meta["graph"] = stats
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"
         "window.RELATION_DATA_OBIT = " + json.dumps(payload, ensure_ascii=False, indent=1) + ";\n",
         encoding="utf-8",
     )
-    print(f"기사 {stats['articles']}건, 부고 {stats['entries']}건 중 {stats['used']}건 반영 "
-          f"(노드 {len(nodes)}, 관계 {len(links)}) -> {OUT.relative_to(ROOT)}")
+    print(json.dumps(stats, ensure_ascii=False))
 
 
 if __name__ == "__main__":
