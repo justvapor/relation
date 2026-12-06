@@ -192,11 +192,13 @@ def collect_medicaltimes(since, until):
 # ---------------------------------------------------------------- 법률신문 결혼
 def collect_lawtimes(since, until):
     base = "https://www.lawtimes.co.kr/news/"
+    seen = set()
     for page in range(1, 500):
         h = fetch(f"{base}articleList.html?sc_serial_code=SRN31&view_type=sm&page={page}")
-        ids = list(dict.fromkeys(re.findall(r"articleView\.html\?idxno=(\d+)", h or "")))
+        ids = [i for i in dict.fromkeys(re.findall(r"articleView\.html\?idxno=(\d+)", h or "")) if i not in seen]
         if not ids:
             break
+        seen.update(ids)
         dates = []
         for vid in ids:
             url = f"{base}articleView.html?idxno={vid}"
