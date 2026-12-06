@@ -92,11 +92,23 @@
         "since": "1990-01-01",
         "until": "2026-12-06"
       },
-      "collected_from": "2024-03-26",
+      "collected_from": "2024-03-12",
       "collected_to": "2026-12-03",
-      "articles": 300,
-      "last_run": "2026-12-07 00:00",
-      "last_run_new": 300
+      "articles": 306,
+      "last_run": "2026-12-07 01:26",
+      "last_run_new": 306
+    },
+    "medicaltimes": {
+      "press": "메디칼타임즈",
+      "requested": {
+        "since": "1990-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": "2009-04-05",
+      "collected_to": "2025-11-27",
+      "articles": 350,
+      "last_run": "2026-12-07 01:46",
+      "last_run_new": 350
     }
   }
 }

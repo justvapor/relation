@@ -1,0 +1,68 @@
+{
+  "obituaries": {
+    "경향신문": {
+      "collected_from": "1961-07-09",
+      "collected_to": "1999-12-31",
+      "articles": 4669
+    },
+    "동아일보": {
+      "collected_from": "1962-12-05",
+      "collected_to": "1984-07-20",
+      "articles": 768
+    },
+    "조선일보": {
+      "collected_from": "1964-01-18",
+      "collected_to": "1999-12-30",
+      "articles": 6771
+    },
+    "매일경제": {
+      "collected_from": "1966-04-14",
+      "collected_to": "1999-12-31",
+      "articles": 3549
+    },
+    "한겨레": {
+      "collected_from": "1988-05-19",
+      "collected_to": "1988-10-13",
+      "articles": 64
+    }
+  },
+  "weddings": {
+    "경향신문": {
+      "collected_from": "1961-07-08",
+      "collected_to": "1999-12-25",
+      "articles": 84
+    },
+    "조선일보": {
+      "collected_from": "1967-12-02",
+      "collected_to": "1998-03-11",
+      "articles": 25
+    },
+    "매일경제": {
+      "collected_from": "1969-10-13",
+      "collected_to": "1999-08-11",
+      "articles": 20
+    },
+    "동아일보": {
+      "collected_from": "1988-09-13",
+      "collected_to": "1999-08-28",
+      "articles": 11
+    },
+    "한겨레": {
+      "collected_from": "1995-05-19",
+      "collected_to": "1999-12-24",
+      "articles": 4
+    }
+  },
+  "requested": {
+    "from_year": 1960,
+    "to_year": 1999,
+    "offices": [
+      "조선일보",
+      "매일경제",
+      "동아일보",
+      "경향신문",
+      "한겨레"
+    ]
+  },
+  "last_run": "2026-12-07 00:17"
+}
