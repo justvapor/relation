@@ -44,8 +44,8 @@ order.forEach((ci, rank) => {
   const big = sub.length > 2000;
   const sim = d3.forceSimulation(sub)
     .force("link", d3.forceLink(subLinks).id((d) => d.id).distance((l) => (l.type === "family" ? 50 : 80)).strength(0.7))
-    .force("charge", d3.forceManyBody().strength(big ? -120 : -240).theta(big ? 1.2 : 0.9).distanceMax(big ? 400 : 600))
-    .force("collide", d3.forceCollide(big ? 14 : 22))
+    .force("charge", d3.forceManyBody().strength(big ? -200 : -260).theta(big ? 1.2 : 0.9).distanceMax(big ? 500 : 600))
+    .force("collide", d3.forceCollide(big ? 24 : 26))
     .force("x", d3.forceX().strength(big ? 0.02 : 0.05)).force("y", d3.forceY().strength(big ? 0.02 : 0.05))
     .stop();
   sim.tick(big ? 250 : 200);

@@ -50,7 +50,10 @@
   const root = svg.append("g");
   const zoom = d3.zoom().scaleExtent([0.02, 4]).on("zoom", (e) => {
     root.attr("transform", e.transform);
-    svg.classed("far", e.transform.k < 0.55);
+    // 강조된 이름표는 축소해도 화면에서 같은 크기로 보이도록 역배율을 준다
+    root.style("--inv", e.transform.k < 1 ? 1 / e.transform.k : 1);
+    root.style("--tk", 1 / e.transform.k);   // 이름표는 항상 화면 기준 크기
+    scheduleLabels();
   });
   svg.call(zoom).on("dblclick.zoom", null);
   const linkLayer = root.append("g"), labelLayer = root.append("g"), nodeLayer = root.append("g");
@@ -94,13 +97,13 @@
         .attr("class", (d) => "node " + d.kind + (d.cluster === "obit" || d.anon ? " obit" : " core"))
         .on("click", (e, d) => { e.stopPropagation(); select(d.id, true); });
       g.filter((d) => d.kind === "person").append("circle")
-        .attr("r", (d) => 6 + Math.min(adj.get(d.id).length, 8))
+        .attr("r", (d) => radius(d))
         .attr("fill", (d) => META.clusters[d.cluster].color)
         .attr("fill-opacity", (d) => (String(d.title).startsWith("고인") ? 0.35 : 1));
       g.filter((d) => d.kind === "org").append("rect")
         .attr("x", -8).attr("y", -8).attr("width", 16).attr("height", 16).attr("rx", 3)
         .attr("fill", (d) => META.clusters[d.cluster].color).attr("fill-opacity", 0.6);
-      g.append("text").attr("dy", -14).attr("text-anchor", "middle").text((d) => d.name);
+      g.append("text").attr("y", -14).attr("text-anchor", "middle").text((d) => d.name);
       return g;
     });
     // 노드가 적을 때만 끌어서 옮기기 허용
@@ -116,6 +119,70 @@
     }
     draw();
     renderIslandList();
+  }
+
+  // ---------- 이름표 겹침 정리 ----------
+  // 화면 안에 있는 이름표를 우선순위대로 놓고, 이미 놓인 것과 겹치면 숨긴다.
+  const degree = (n) => adj.get(n.id).length;
+  const radius = (n) => (n.kind === "org" ? 8 : 6 + Math.min(degree(n), 8));
+  let labelTimer = null;
+  function scheduleLabels() {
+    clearTimeout(labelTimer);
+    labelTimer = setTimeout(updateLabels, 60);
+  }
+  function updateLabels() {
+    const el = svg.node();
+    const W = el.clientWidth, H = el.clientHeight;
+    const t = d3.zoomTransform(el);
+    const k = t.k, inv = k < 1 ? 1 / k : 1;
+    const cell = 60, grid = new Map(), shown = new Set();
+    const lit = new Set(nodeSel.filter(".lit, .focus").data().map((d) => d.id));
+    const cands = [];
+    visNodes.forEach((n) => {
+      const sx = t.applyX(n.x), sy = t.applyY(n.y);
+      if (sx < -80 || sx > W + 80 || sy < -40 || sy > H + 40) return;
+      const isLit = lit.has(n.id);
+      if (n.anon && !isLit) return;              // 비공개 노드 이름표는 강조될 때만
+      const fs = isLit ? 13 : 12;                 // 이름표는 화면에서 항상 같은 크기
+      const pri = isLit ? 1e9 : (n.cluster !== "obit" && !n.anon ? 1e6 : 0) + degree(n);
+      cands.push({ n, sx, sy, fs, pri, dy: radius(n) * k + 5 });
+    });
+    cands.sort((a, b) => b.pri - a.pri);
+    if (k >= 1) {
+      cands.forEach((c) => {
+        const r = radius(c.n) * k;
+        const box = [c.sx - r, c.sy - r, c.sx + r, c.sy + r];
+        for (let gx = Math.floor(box[0] / cell); gx <= Math.floor(box[2] / cell); gx++)
+          for (let gy = Math.floor(box[1] / cell); gy <= Math.floor(box[3] / cell); gy++) {
+            const key = gx + "," + gy;
+            if (!grid.has(key)) grid.set(key, []);
+            grid.get(key).push(box);
+          }
+      });
+    }
+    for (const c of cands) {
+      const gap = k < 0.5 ? 28 : 6;               // 멀리서 볼 때는 이름표 사이를 더 띄운다
+      const w = c.n.name.length * c.fs + gap, h = c.fs * 1.4 + (k < 0.5 ? 10 : 0);
+      const x0 = c.sx - w / 2, x1 = c.sx + w / 2, y1 = c.sy - c.dy + h * 0.25, y0 = y1 - h;
+      // 다른 노드의 원도 장애물로 본다 (확대했을 때 이름이 원을 덮지 않도록)
+      const cx0 = Math.floor(x0 / cell), cx1 = Math.floor(x1 / cell), cy0 = Math.floor(y0 / cell), cy1 = Math.floor(y1 / cell);
+      let hit = false;
+      for (let gx = cx0; gx <= cx1 && !hit; gx++) for (let gy = cy0; gy <= cy1 && !hit; gy++) {
+        const list = grid.get(gx + "," + gy);
+        if (list) hit = list.some((b) => !(x1 < b[0] || x0 > b[2] || y1 < b[1] || y0 > b[3]));
+      }
+      if (hit && c.pri < 1e9) continue;
+      const box = [x0, y0, x1, y1];
+      for (let gx = cx0; gx <= cx1; gx++) for (let gy = cy0; gy <= cy1; gy++) {
+        const key = gx + "," + gy;
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(box);
+      }
+      shown.add(c.n.id);
+    }
+    nodeSel.select("text")
+      .style("display", (d) => (shown.has(d.id) ? null : "none"))
+      .attr("y", (d) => (shown.has(d.id) ? -(radius(d) * k + 5) : -14));
   }
 
   const drawLinks = (sel) => sel.attr("x1", (d) => d.source.x).attr("y1", (d) => d.source.y)
@@ -175,6 +242,7 @@
       .classed("dim", (d) => litNodes && !litNodes.has(d.id))
       .classed("lit", (d) => litNodes && litNodes.has(d.id))
       .classed("focus", (d) => d.id === focusId);
+    scheduleLabels();
   }
 
   // ---------- 상세 패널 ----------

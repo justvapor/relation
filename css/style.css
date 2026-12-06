@@ -110,9 +110,12 @@ button:hover { border-color: var(--accent); }
 .island { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; padding: 5px 0; border-top: 1px solid var(--line); font-size: 13px; cursor: pointer; }
 .island .isize { color: var(--muted); white-space: nowrap; }
 #island-count { font-size: 12px; margin-bottom: 6px; }
-/* 멀리서 볼 때: 이름표는 정리한 인물과 강조된 노드만 */
-#graph.far .node.obit text { display: none; }
-#graph.far .node.obit.lit text, #graph.far .node.focus text { display: block; }
+/* 경로, 선택 노드의 이름표는 축소해도 화면에서 같은 크기 (--inv 는 줌 역배율) */
+.node text { transform: scale(var(--tk, 1)); }
+.node.lit text, .node.focus text { font-size: 13px; font-weight: 700; stroke-width: 4px; }
+.node.lit circle, .node.lit rect { stroke: var(--focus); stroke-width: calc(2px * var(--inv, 1)); }
+.link.hl { stroke-width: calc(3px * var(--inv, 1)); }
+.link-label.show { transform-box: fill-box; transform-origin: center; transform: scale(var(--inv, 1)); font-size: 11px; font-weight: 600; }
 #coverage:empty { display: none; }
 .cov { width: 100%; border-collapse: collapse; font-size: 13px; margin-bottom: 8px; }
 .cov th, .cov td { text-align: left; padding: 4px 2px; border-bottom: 1px solid var(--line); white-space: nowrap; }
@@ -122,7 +125,7 @@ button:hover { border-color: var(--accent); }
 /* 그래프 */
 .link { stroke-opacity: 0.55; }
 .link.dim { stroke-opacity: 0.07; }
-.link.hl { stroke-opacity: 1; stroke-width: 3px; }
+.link.hl { stroke-opacity: 1; }
 .node circle, .node rect { stroke: var(--surface); stroke-width: 2px; }
 .node text {
   font-size: 12px;
