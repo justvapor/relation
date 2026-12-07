@@ -414,9 +414,11 @@
     cov.innerHTML = `<h2>수집 범위</h2>
       ${table("부고", srcs)}
       ${table("부고 (중앙일보 사이트맵, 1995~2013)", Object.entries((obit.meta.archive || {}).obituaries || {}).map(([press, v]) => ({ press, ...v })))}
+      ${table("부고 (네이버 뉴스 검색)", Object.entries((obit.meta.naver || {}).obituaries || {}).map(([press, v]) => ({ press, ...v })))}
       ${table("부음 (네이버 뉴스 라이브러리, 옛 지면)", nlRows("obituaries"))}
       ${table("결혼란", Object.values(obit.meta.weddings || {}))}
       ${table("결혼 기사 (중앙일보 사이트맵, 1995~2013)", Object.entries((obit.meta.archive || {}).weddings || {}).map(([press, v]) => ({ press, ...v })))}
+      ${table("결혼 기사 (네이버 뉴스 검색)", Object.entries((obit.meta.naver || {}).weddings || {}).map(([press, v]) => ({ press, ...v })))}
       ${table("결혼 기사 (네이버 뉴스 라이브러리, 옛 지면)", nlRows("weddings"))}
       <p class="hint">부고 ${f(g.entries)}건(중복 장례 합치면 ${f(g.obits)}건), 결혼 ${f(g.weddings)}건에서 공인 ${f(g.public)}명, 관계 ${f(g.links)}건.
       비공개 연결 인물 ${f(g.bridges)}명. 섬 ${f(islands.length)}개.</p>`;

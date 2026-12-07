@@ -385,13 +385,24 @@ def main():
     nl = ROOT / "data" / "newslibrary_log.json"
     if nl.exists():
         meta["newslibrary"] = json.loads(nl.read_text(encoding="utf-8"))
-    # 중앙일보 사이트맵(1995~2013년) 옛 기사: 파트별 파일을 합쳐 기간과 건수를 낸다
+    # 중앙일보 사이트맵(1995~2013년)과 네이버 뉴스 검색: 파트별 파일을 합쳐 언론사별 기간과 건수를 낸다
+    def per_press(pattern):
+        per = {}
+        for f in (ROOT / "data").glob(pattern):
+            for x in f.read_text(encoding="utf-8").splitlines():
+                if x.strip():
+                    r = json.loads(x)
+                    per.setdefault(r.get("press") or "기타", []).append(r["date"])
+        return {p: {"collected_from": min(d), "collected_to": max(d), "articles": len(d)}
+                for p, d in sorted(per.items(), key=lambda kv: -len(kv[1]))}
     arch = {}
-    for kind, pat in (("obituaries", "obituaries_joongang_archive*.jsonl"), ("weddings", "weddings_joongang_archive*.jsonl")):
-        dates = [json.loads(x)["date"] for f in (ROOT / "data").glob(pat)
-                 for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
-        if dates:
-            arch[kind] = {"중앙일보": {"collected_from": min(dates), "collected_to": max(dates), "articles": len(dates)}}
+    for kind in ("obituaries", "weddings"):
+        jo = per_press(f"{kind}_joongang_archive*.jsonl")
+        if jo:
+            arch[kind] = jo
+        nv = per_press(f"{kind}_naver*.jsonl")
+        if nv:
+            meta.setdefault("naver", {})[kind] = nv
     if arch:
         meta["archive"] = arch
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
