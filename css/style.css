@@ -152,3 +152,4 @@ button:hover { border-color: var(--accent); }
   .search { max-width: none; }
 }
 .rel-title { color: var(--muted); font-size: 12px; margin-left: 2px; }
+.rel-role { font-weight: 700; margin-right: 4px; }

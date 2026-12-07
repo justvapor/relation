@@ -83,7 +83,7 @@ def load_existing():
 def load_obits():
     """부고를 읽어 같은 장례끼리 합친다."""
     merged = []           # [{deceased, mourners{name: Person}, date, sources[]}]
-    by_name = {}
+    by_name, by_mourner = {}, {}
     stats = {"articles": 0, "entries": 0}
     lines = [line for path in SRCS if path.exists() for line in path.read_text(encoding="utf-8").splitlines()]
     for line in lines:
@@ -96,7 +96,14 @@ def load_obits():
             names = {m.name for m in ob.mourners}
             d = date.fromisoformat(art["date"])
             target = None
-            for cand in (by_name.get(ob.deceased.name, []) if ob.deceased.name else []):
+            if ob.deceased.name:
+                cands = by_name.get(ob.deceased.name, [])
+            else:
+                # 고인 이름 없이 상주만 적은 부고: 같은 상주가 같은 관계어로 나온 부고끼리 합친다
+                rels = {(m.name, m.rel) for m in ob.mourners}
+                cands = [c for m in ob.mourners for c in by_mourner.get(m.name, [])
+                         if rels & {(x.name, x.rel) for x in c["mourners"].values()}]
+            for cand in cands:
                 other = set(cand["mourners"])
                 small = min(len(names), len(other)) or 1
                 if abs((cand["date"] - d).days) <= 7 and len(names & other) / small >= 0.5:
@@ -108,6 +115,9 @@ def load_obits():
                 target = {"deceased": ob.deceased, "mourners": {}, "date": d, "sources": []}
                 merged.append(target)
                 by_name.setdefault(ob.deceased.name, []).append(target)
+                if not ob.deceased.name:
+                    for m in ob.mourners:
+                        by_mourner.setdefault(m.name, []).append(target)
             elif ob.deceased.title and not target["deceased"].title:
                 target["deceased"] = ob.deceased
             for m in ob.mourners:
@@ -195,6 +205,7 @@ def main():
     bridges = {k for k, v in occurrences.items() if len(v) >= 2}
 
     nodes, edges = {}, []     # edges: (person_key, hub_id, role, obit_index)
+    kin = {}                  # (person_key, hub_id, obit_index) -> 원문 관계어 (고인이 상주에게 누구인지: 부친, 장모 ...)
     people = {}               # key -> Person (공인)
     for i, ob in enumerate(obits):
         parts = []
@@ -216,6 +227,8 @@ def main():
                 if m.title and len(m.title) > len(people[k].title):
                     people[k] = m
             edges.append((k, hub, m.role, i))
+            if m.rel:
+                kin[(k, hub, i)] = m.rel
 
     # 결혼: 부모 - 신랑/신부 - 부모
     wed_edges = []          # (a, b, label, wedding_index)
@@ -340,7 +353,10 @@ def main():
             continue
         seen.add((sa, sb, role))
         src = obits[i]["sources"][0]
+        # label 은 source 가 target 에게 누구인지, kin 은 target 이 source 에게 누구인지
         link = {"source": sa, "target": sb, "type": "family", "label": role}
+        if kin.get((a, b, i)):
+            link["kin"] = kin[(a, b, i)]
         if not a.startswith("priv|"):
             via = f" ({src['via']})" if src.get("via") and src["via"] != f"{src['press']} 사이트맵" else ""
             link.update(note=f"{src['press']}{via} 부고 {src['date']}", url=src["url"])
@@ -359,7 +375,8 @@ def main():
         wed_used.add(j)
         src = weddings[j]["sources"][0]
         when = src["date"][:4] if src["date"] else ""
-        link = {"source": sa, "target": sb, "type": "family", "label": label}
+        # 부모 -> 자녀로 모은 간선을 자녀 -> 부모로 뒤집어, label 이 source 의 역할을 뜻하도록 부고와 맞춘다
+        link = {"source": sb, "target": sa, "type": "family", "label": label}
         if a.startswith("priv|"):
             link.update(note="비공개 인물 경유 연결")
         else:

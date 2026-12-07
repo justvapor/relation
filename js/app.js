@@ -245,12 +245,37 @@
     scheduleLabels();
   }
 
+  // ---------- 관계 호칭 ----------
+  // 부고, 결혼 간선: label 은 source 가 target 에게 누구인지, kin 은 target 이 source 에게 누구인지(원문 관계어).
+  // 정리된 관계도(data.js)의 "부자, 모녀" 같은 짝 이름은 앞 글자가 source, 뒤 글자가 target 이다.
+  const PAIR = {
+    "부자": ["아버지", "아들"], "부녀": ["아버지", "딸"], "모자": ["어머니", "아들"], "모녀": ["어머니", "딸"],
+    "양부자": ["양부", "양자"], "친부자": ["생부", "친아들"],
+  };
+  const CHILD = new Set(["자녀", "아들", "딸", "장남", "차남", "삼남", "장녀", "차녀", "삼녀", "맏딸", "맏아들", "외아들", "외동딸"]);
+  const KIN_NAME = { "선친": "부친", "아버지": "부친", "어머니": "모친", "빙부": "장인", "빙모": "장모",
+    "시부": "시아버지", "시모": "시어머니", "부군": "남편", "처": "아내", "자부": "며느리", "형님": "형", "누님": "누나" };
+  const INVERSE = {
+    "사위": "장인/장모", "며느리": "시부모", "손주": "조부모", "손녀": "조부모", "외손주": "외조부모",
+    "부모": "자녀", "장인장모": "사위", "시부모": "며느리",
+  };
+  // other 가 지금 보는 인물에게 누구인지
+  function kinOf(link, otherIsSource) {
+    const lab = link.label;
+    if (PAIR[lab]) return PAIR[lab][otherIsSource ? 0 : 1];
+    if (otherIsSource) return lab === "장인장모" ? "장인/장모" : lab;
+    if (link.kin) return KIN_NAME[link.kin] || link.kin;
+    if (CHILD.has(lab)) return "부모";
+    return INVERSE[lab] || lab;
+  }
+
   // ---------- 상세 패널 ----------
   const detail = document.getElementById("detail");
   function showDetail(n) {
     const order = Object.keys(META.linkTypes);
     const rels = adj.get(n.id)
-      .map(({ id, link }) => ({ other: byId.get(id), link }))
+      .map(({ id, link }) => ({ other: byId.get(id), link,
+        role: link.type === "family" ? kinOf(link, link.source.id === id) : link.label }))
       .sort((a, b) => order.indexOf(a.link.type) - order.indexOf(b.link.type));
     const q = encodeURIComponent(n.name + (n.kind === "person" && n.title ? " " + n.title.split(" ")[0] : ""));
     const isl = islands[islandOf.get(n.id)];
@@ -259,11 +284,12 @@
       <p class="detail-name">${esc(n.name)}</p>
       <p class="detail-sub">${esc(n.title || "")}${n.years ? " (" + esc(n.years) + ")" : ""}</p>
       ${isl ? `<p class="hint">${esc(isl.name)} (${isl.size.toLocaleString()}명)</p>` : ""}
+      ${rels.length ? `<p class="hint">굵은 글씨는 각 사람이 ${esc(n.name)}에게 누구인지입니다.</p>` : ""}
       <ul class="rel-list">
-        ${rels.slice(0, 80).map(({ other, link }) => `
+        ${rels.slice(0, 80).map(({ other, link, role }) => `
           <li>
             <span class="swatch line" style="background:${META.linkTypes[link.type].color}"></span>
-            ${esc(link.label)} :
+            <b class="rel-role">${esc(role)}</b>
             <a data-id="${esc(other.id)}">${esc(other.name)}</a>${other.kind === "person" && other.title && !other.anon ? ` <span class="rel-title">${esc(other.title)}</span>` : ""}
             ${link.note ? `<span class="note">${esc(link.note)}${link.url ? ` <a class="src" href="${esc(link.url)}" target="_blank" rel="noopener">기사</a>` : ""}</span>` : ""}
           </li>`).join("")}
