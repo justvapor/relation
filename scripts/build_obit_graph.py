@@ -108,7 +108,7 @@ def load_obits():
             continue
         art = json.loads(line)
         stats["articles"] += 1
-        for ob in parse_article(art["body"]):
+        for ob in parse_article(art["body"].replace("\ufffd", " ")):
             stats["entries"] += 1
             names = {m.name for m in ob.mourners}
             d = date.fromisoformat(art["date"])
@@ -158,7 +158,7 @@ def load_weddings():
             art = json.loads(line)
             stats["wedding_articles"] += 1
             column = not art.get("via")       # 결혼란은 글 전체가 결혼 소식
-            for w in parse_wedding_text(art["body"], column=column):
+            for w in parse_wedding_text(art["body"].replace("\ufffd", " "), column=column):
                 stats["wedding_entries"] += 1
                 key = tuple(sorted((w.a.child.name, w.b.child.name)))
                 src = {"press": art.get("press", ""), "date": art.get("date", ""), "url": art.get("url", ""),
