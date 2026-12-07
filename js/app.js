@@ -264,7 +264,7 @@
           <li>
             <span class="swatch line" style="background:${META.linkTypes[link.type].color}"></span>
             ${esc(link.label)} :
-            <a data-id="${esc(other.id)}">${esc(other.name)}</a>
+            <a data-id="${esc(other.id)}">${esc(other.name)}</a>${other.kind === "person" && other.title && !other.anon ? ` <span class="rel-title">${esc(other.title)}</span>` : ""}
             ${link.note ? `<span class="note">${esc(link.note)}${link.url ? ` <a class="src" href="${esc(link.url)}" target="_blank" rel="noopener">기사</a>` : ""}</span>` : ""}
           </li>`).join("")}
         ${rels.length > 80 ? `<li class="note">외 ${rels.length - 80}건</li>` : ""}

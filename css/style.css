@@ -151,3 +151,4 @@ button:hover { border-color: var(--accent); }
   .topbar { flex-wrap: wrap; }
   .search { max-width: none; }
 }
+.rel-title { color: var(--muted); font-size: 12px; margin-left: 2px; }
