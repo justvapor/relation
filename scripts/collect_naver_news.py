@@ -26,7 +26,7 @@ ROOT = Path(__file__).resolve().parent.parent
 CACHE = ROOT / ".cache" / "naver"
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36"
 API = "https://s.search.naver.com/p/newssearch/4/api/tab/more?"
-DELAY = 0.15
+DELAY = 1.0
 KINDS = {
     "obit": {"queries": ["부고", "부음"], "step": 7, "title": re.compile(r"부고|부음|訃")},
     "wed": {"queries": ["화촉 장남", "화촉 장녀", "결혼 장남", "결혼 장녀"], "step": 31,
@@ -44,7 +44,8 @@ def get(url, tries=6):
         except Exception as e:  # noqa: BLE001
             if "404" in str(e):
                 return None
-            time.sleep(1 + i)
+            # 403은 요청이 많다는 뜻이므로 충분히 쉬었다가 다시 요청한다
+            time.sleep(60 * (i + 1) if "403" in str(e) else 1 + i)
     # 끝내 못 받으면 예외로 올려, 그 구간을 완료로 표시하지 않게 한다
     raise RuntimeError(f"요청 실패: {url[:120]}")
 
