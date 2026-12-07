@@ -34,16 +34,17 @@ KINDS = {
 }
 
 
-def get(url, tries=4):
+def get(url, tries=6):
+    # 네이버는 가끔 응답 없이 연결을 붙잡고 있어, 짧게 끊고 바로 다시 요청한다
     for i in range(tries):
         try:
             req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://search.naver.com/"})
-            with urllib.request.urlopen(req, timeout=30) as r:
+            with urllib.request.urlopen(req, timeout=8) as r:
                 return r.read().decode("utf-8", "ignore")
         except Exception as e:  # noqa: BLE001
             if "404" in str(e):
                 return None
-            time.sleep(5 * (i + 1))
+            time.sleep(1 + i)
     return None
 
 
