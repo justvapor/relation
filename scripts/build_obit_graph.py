@@ -26,8 +26,9 @@ from obit_parse import parse_article  # noqa: E402
 from wedding_parse import parse_wedding_text  # noqa: E402
 
 SRC = ROOT / "data" / "obituaries.jsonl"
-SRCS = [SRC, ROOT / "data" / "obituaries_newslibrary.jsonl"]
-WED_SRCS = [ROOT / "data" / "weddings.jsonl", ROOT / "data" / "weddings_newslibrary.jsonl"]
+# 부고: 언론사 부고면, 네이버 뉴스 라이브러리, 중앙일보 사이트맵(파트별 파일 포함)
+SRCS = [SRC] + sorted((ROOT / "data").glob("obituaries_*.jsonl"))
+WED_SRCS = [ROOT / "data" / "weddings.jsonl"] + sorted((ROOT / "data").glob("weddings_*.jsonl"))
 OUT = ROOT / "js" / "data.obit.js"
 
 POSITION_END = re.compile(r"(대표이사|대표|부회장|회장|부사장|사장|전무|상무|이사장|이사|부행장|행장|총장|학장|원장|"
@@ -341,7 +342,7 @@ def main():
         src = obits[i]["sources"][0]
         link = {"source": sa, "target": sb, "type": "family", "label": role}
         if not a.startswith("priv|"):
-            via = " (네이버 뉴스 라이브러리)" if src.get("via") else ""
+            via = f" ({src['via']})" if src.get("via") and src["via"] != f"{src['press']} 사이트맵" else ""
             link.update(note=f"{src['press']}{via} 부고 {src['date']}", url=src["url"])
         else:
             link.update(note="비공개 인물 경유 연결")
@@ -362,7 +363,7 @@ def main():
         if a.startswith("priv|"):
             link.update(note="비공개 인물 경유 연결")
         else:
-            via = " (네이버 뉴스 라이브러리)" if src.get("via") else ""
+            via = f" ({src['via']})" if src.get("via") and src["via"] != f"{src['press']} 사이트맵" else ""
             link.update(note=f"{src['press']}{via} 결혼 {src['date'] or ''}".strip(), url=src["url"])
         if when:
             link["year"] = when
@@ -384,6 +385,15 @@ def main():
     nl = ROOT / "data" / "newslibrary_log.json"
     if nl.exists():
         meta["newslibrary"] = json.loads(nl.read_text(encoding="utf-8"))
+    # 중앙일보 사이트맵(1995~2013년) 옛 기사: 파트별 파일을 합쳐 기간과 건수를 낸다
+    arch = {}
+    for kind, pat in (("obituaries", "obituaries_joongang_archive*.jsonl"), ("weddings", "weddings_joongang_archive*.jsonl")):
+        dates = [json.loads(x)["date"] for f in (ROOT / "data").glob(pat)
+                 for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+        if dates:
+            arch[kind] = {"중앙일보": {"collected_from": min(dates), "collected_to": max(dates), "articles": len(dates)}}
+    if arch:
+        meta["archive"] = arch
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"

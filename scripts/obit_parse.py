@@ -195,7 +195,9 @@ def _split_detail(entry: str):
 
 def parse_entry(entry: str):
     entry = entry.strip().lstrip("▲▶■◆").strip()
-    entry = re.sub(r"별세\s*\.\s*", "별세, ", entry)
+    entry = re.sub(r"별세\s*\.\s*", "별세, ", entry).replace("＝", "=")
+    # 한겨레 옛 지면은 "◆김의식(OB베어스 총무부장)씨 모친=" 처럼 '상'을 생략한다
+    entry = re.sub(r"(씨\)?\s*(?:" + "|".join(sorted(REL_ROLE, key=len, reverse=True)) + r"))\s*(?==)", r"\1상", entry)
     # 옛 지면(1990년대 이전)은 고인 이름 없이 "▲신구범씨(농림수산부 축산국장)부친상=" 처럼 상주만 적는다
     entry = re.sub(r"(상)\s*[,·]?\s*(?=[가-힣]{2,4}씨)", r"\1, ", entry)
     if "별세" not in entry and not REL_RE.search(_split_detail(entry)[0].strip()):
@@ -235,7 +237,8 @@ def clean(body: str) -> str:
 
 def parse_article(body: str) -> list:
     body = clean(body)
-    parts = [p for p in re.split(r"[▲▶]", body) if "별세" in p or "상=" in p.replace(" ", "")]
+    body = body.replace("＝", "=")
+    parts = [p for p in re.split(r"[▲▶◆■]", body) if "별세" in p or re.search(r"상=|씨\)?\s*[가-힣]{1,3}=", p.replace(" ", ""))]
     out = []
     for p in parts:
         ob = parse_entry(" ".join(p.split()))

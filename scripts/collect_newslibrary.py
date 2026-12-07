@@ -24,7 +24,7 @@ from wedding_parse import hangulize, parse_wedding_text
 API = "https://newslibrary.naver.com/api/search/article/json"
 OFFICES = {"00023": "조선일보", "00009": "매일경제", "00020": "동아일보", "00032": "경향신문", "00028": "한겨레"}
 OBIT_KWS = ["부음", "부친상", "모친상", "별세", "장인상", "빙부상", "시부상", "남편상", "빙모상", "장모상", "시모상", "부인상"]
-WED_KWS = ["화촉", "혼사", "사돈", "백년가약"]
+WED_KWS = ["화촉", "혼사", "사돈", "백년가약", "결혼", "결혼식", "장남", "장녀", "약혼"]
 DETAIL = "11111000010000011100011011000100111100100101"
 OUT_OBIT = ROOT / "data" / "obituaries_newslibrary.jsonl"
 OUT_WED = ROOT / "data" / "weddings_newslibrary.jsonl"
@@ -73,10 +73,11 @@ def viewer_url(a):
 
 
 def complete_segments(title, content):
-    """검색어 주변 구간에서 앞뒤가 잘리지 않은 ▲ 문장만 꺼낸다."""
+    """검색어 주변 구간에서 앞뒤가 잘리지 않은 ▲ 문장만 꺼낸다 (◆ 등 다른 머리표는 ▲로 맞춘다)."""
     t = hangulize(title or "").strip()
     c = hangulize(content or "").strip()
-    c = re.sub(r"\s+", " ", c)
+    c = re.sub(r"\s+", " ", c).replace("＝", "=")
+    c = re.sub(r"[◆■●]", "▲", c)
     truncated = c.endswith("...") or c.endswith("…")
     c = c.rstrip(".… ")
     at_start = bool(t) and c.startswith(t[:4])

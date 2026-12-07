@@ -140,3 +140,10 @@ def test_restore_omitted_surnames():
     assert [m.name for m in ob.mourners] == ["민양기", "민경일", "민경삼"]
     [ob] = parse_article("▲고고옥 주부 별세, 김인 대웅제약 고문·인정 前 한국폴리텍대학 학장·인권 현대홈쇼핑 대표이사 사장 모친상=1일")
     assert [m.name for m in ob.mourners] == ["김인", "김인정", "김인권"]
+
+
+def test_diamond_marker_old_format():
+    from obit_parse import parse_article
+    obs = parse_article("부음 ◆김의식(프로야구 OB베어스 총무부장)씨 모친＝23일 오후 9시.◆정양호씨(국세청 사무관)부친상＝5일 오전")
+    names = [(m.name, m.rel) for o in obs for m in o.mourners]
+    assert ("김의식", "모친") in names and ("정양호", "부친") in names
