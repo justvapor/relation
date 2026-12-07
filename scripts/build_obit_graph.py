@@ -422,6 +422,16 @@ def main():
             meta.setdefault("naver", {})[kind] = nv
     if arch:
         meta["archive"] = arch
+    # 게시 파일 크기(16MB 한도)를 줄이려고, 기존 관계도에 없는 노드 id 를 짧은 번호로 바꾼다
+    short = {}
+    for nid in nodes:
+        if nid not in existing_ids:
+            short[nid] = "n" + format(len(short), "x")
+    for n in nodes.values():
+        n["id"] = short.get(n["id"], n["id"])
+    for l in links:
+        l["source"] = short.get(l["source"], l["source"])
+        l["target"] = short.get(l["target"], l["target"])
     payload = {"nodes": list(nodes.values()), "links": links, "meta": meta}
     OUT.write_text(
         "// scripts/build_obit_graph.py 가 생성한 파일. 직접 고치지 마세요.\n"

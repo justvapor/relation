@@ -63,6 +63,10 @@ order.forEach((ci, rank) => {
   out.islands.push({ id: rank, name: name + " 섬", size: ids.length, ids });
 });
 obit.layout = out;
-fs.writeFileSync(obitPath, "// scripts/build_obit_graph.py 와 scripts/layout_islands.js 가 생성한 파일. 직접 고치지 마세요.\nwindow.RELATION_DATA_OBIT = " + JSON.stringify(obit) + ";\n");
+// 게시 파일 한도(16MB) 때문에 간선은 data.obit.links.js 로 나눠 쓴다 (build_obit_graph.py 를 다시 돌리면 함께 만들어진다)
+const head = "// scripts/build_obit_graph.py 와 scripts/layout_islands.js 가 생성한 파일. 직접 고치지 마세요.\n";
+const { links: obitLinks, ...rest } = obit;
+fs.writeFileSync(obitPath, head + "window.RELATION_DATA_OBIT = " + JSON.stringify(rest) + ";\n");
+fs.writeFileSync(obitPath.replace(/\.js$/, ".links.js"), head + "window.RELATION_DATA_OBIT.links = " + JSON.stringify(obitLinks) + ";\n");
 console.log(`섬 ${islands.length}개, 가장 큰 섬 ${out.islands[0].size}명 (${out.islands[0].name}), 배치 ${Date.now() - t0}ms`);
 console.log(out.islands.slice(0, 15).map((i) => `${i.name}(${i.size})`).join(" / "));
