@@ -1,14 +1,14 @@
 {
   "obituaries": {
     "경향신문": {
-      "collected_from": "1961-07-09",
+      "collected_from": "1961-06-23",
       "collected_to": "1999-12-31",
-      "articles": 4669
+      "articles": 4697
     },
     "동아일보": {
       "collected_from": "1962-12-05",
-      "collected_to": "1984-07-20",
-      "articles": 768
+      "collected_to": "1998-12-31",
+      "articles": 7221
     },
     "조선일보": {
       "collected_from": "1964-01-18",
@@ -22,8 +22,8 @@
     },
     "한겨레": {
       "collected_from": "1988-05-19",
-      "collected_to": "1988-10-13",
-      "articles": 64
+      "collected_to": "1999-12-31",
+      "articles": 3504
     }
   },
   "weddings": {
@@ -64,5 +64,5 @@
       "한겨레"
     ]
   },
-  "last_run": "2026-12-07 00:17"
+  "last_run": "2026-12-07 11:14"
 }
