@@ -133,6 +133,19 @@
       "articles": 24,
       "last_run": "2026-12-07 03:52",
       "last_run_new": 1950
+    },
+    "kookje": {
+      "press": "국제신문",
+      "requested": {
+        "since": "1990-01-01",
+        "until": "2026-12-06"
+      },
+      "collected_from": null,
+      "collected_to": null,
+      "articles": 86,
+      "post_ids": "4330 ~ 13010 (게시일 없는 게시판, 글 번호 기준)",
+      "last_run": "2026-12-07 03:59",
+      "last_run_new": 86
     }
   }
 }
