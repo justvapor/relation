@@ -45,7 +45,8 @@ def get(url, tries=6):
             if "404" in str(e):
                 return None
             time.sleep(1 + i)
-    return None
+    # 끝내 못 받으면 예외로 올려, 그 구간을 완료로 표시하지 않게 한다
+    raise RuntimeError(f"요청 실패: {url[:120]}")
 
 
 def search_page(q, ds: date, de: date, start):
@@ -97,7 +98,10 @@ def article(url):
             return json.loads(f.read_text(encoding="utf-8"))
         except ValueError:
             pass
-    h = get(url)
+    try:
+        h = get(url)
+    except RuntimeError:
+        return None
     time.sleep(DELAY)
     if not h:
         return None
@@ -172,6 +176,7 @@ def main():
             de = min(until, ds + timedelta(days=conf["step"] - 1))
             done = CACHE / "win" / f"{kind}_{ds:%Y%m%d}_{de:%Y%m%d}.done"
             if not done.exists():
+              try:
                 hits = {}
                 for q in conf["queries"]:
                     for t, u in search_window(q, ds, de, conf["title"]):
@@ -198,6 +203,8 @@ def main():
                     n += 1
                 files[kind].flush()
                 done.write_text("")
+              except RuntimeError as e:
+                print(f"  [{kind}] {ds} 구간 건너뜀(다음 실행에서 재시도): {e}", flush=True)
             if ds.month != (ds - timedelta(days=conf["step"])).month and ds.month in (1, 4, 7, 10):
                 print(f"  [{kind}] {ds:%Y-%m} 누적 {n}건", flush=True)
             ds = de + timedelta(days=1)

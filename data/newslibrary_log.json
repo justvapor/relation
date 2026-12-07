@@ -27,30 +27,30 @@
     }
   },
   "weddings": {
+    "동아일보": {
+      "collected_from": "1960-01-04",
+      "collected_to": "1999-12-11",
+      "articles": 715
+    },
     "경향신문": {
       "collected_from": "1961-07-08",
       "collected_to": "1999-12-25",
-      "articles": 84
+      "articles": 142
     },
     "조선일보": {
-      "collected_from": "1967-12-02",
-      "collected_to": "1998-03-11",
-      "articles": 25
+      "collected_from": "1963-11-12",
+      "collected_to": "1999-03-22",
+      "articles": 67
     },
     "매일경제": {
-      "collected_from": "1969-10-13",
-      "collected_to": "1999-08-11",
-      "articles": 20
-    },
-    "동아일보": {
-      "collected_from": "1988-09-13",
+      "collected_from": "1968-11-19",
       "collected_to": "1999-08-28",
-      "articles": 11
+      "articles": 56
     },
     "한겨레": {
-      "collected_from": "1995-05-19",
+      "collected_from": "1988-09-14",
       "collected_to": "1999-12-24",
-      "articles": 4
+      "articles": 14
     }
   },
   "requested": {
@@ -64,5 +64,5 @@
       "한겨레"
     ]
   },
-  "last_run": "2026-12-07 11:14"
+  "last_run": "2026-12-07 11:50"
 }
