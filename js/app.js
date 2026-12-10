@@ -48,7 +48,7 @@
   // ---------- 그래프 ----------
   const svg = d3.select("#graph");
   const root = svg.append("g");
-  const zoom = d3.zoom().scaleExtent([0.02, 4]).on("zoom", (e) => {
+  const zoom = d3.zoom().scaleExtent([0.01, 16]).on("zoom", (e) => {
     root.attr("transform", e.transform);
     // 강조된 이름표는 축소해도 화면에서 같은 크기로 보이도록 역배율을 준다
     root.style("--inv", e.transform.k < 1 ? 1 / e.transform.k : 1);
@@ -77,22 +77,61 @@
     });
   }
 
+  // 중요도: 정리된 관계도 인물 > 공인 > 생존 인물 > 연결 많은 순. 비공개 연결 인물은 맨 뒤.
+  const degree = (n) => adj.get(n.id).length;
+  const basePri = (n) => (n.cluster !== "obit" && !n.anon ? 1e6 : 0) + (n.anon ? 0 : 1e5)
+    + (String(n.title).startsWith("고인") ? 0 : 1e4) + Math.min(degree(n), 9999);
+  let visSet = new Set();
+
   function rebuild() {
     placeIslands();
-    const show = new Set();
-    selected.forEach((iid) => islands[iid].ids.forEach((id) => show.add(id)));
-    visNodes = nodes.filter((n) => show.has(n.id));
-    visLinks = links.filter((l) => show.has(l.source.id) && show.has(l.target.id));
-    const small = visNodes.length < 1500;
+    visSet = new Set();
+    selected.forEach((iid) => islands[iid].ids.forEach((id) => visSet.add(id)));
+    visNodes = nodes.filter((n) => visSet.has(n.id)).sort((a, b) => basePri(b) - basePri(a));
+    visLinks = links.filter((l) => visSet.has(l.source.id) && visSet.has(l.target.id));
+    draw();
+    renderIslandList();
+  }
 
-    linkSel = linkLayer.selectAll("line").data(visLinks, (d) => d.id).join("line")
+  // ---------- 확대 단계별 표시 ----------
+  // 화면을 칸으로 나눠 칸마다 가장 중요한 인물 하나만 그린다.
+  // 멀리서는 굵직한 인물만 보이고, 확대할수록 칸 안의 인물이 하나씩 드러난다.
+  let shownNodes = [], shownLinks = [];
+  function pickShown() {
+    const el = svg.node();
+    const W = el.clientWidth, H = el.clientHeight;
+    const t = d3.zoomTransform(el);
+    const cell = t.k >= 2 ? 30 : 44;
+    const used = new Set(), out = [], inSet = new Set();
+    const add = (n) => { out.push(n); inSet.add(n.id); };
+    if (litNodes) litNodes.forEach((id) => { const n = byId.get(id); if (n && visSet.has(id)) add(n); });
+    for (const n of visNodes) {
+      if (inSet.has(n.id)) continue;
+      const sx = t.applyX(n.x), sy = t.applyY(n.y);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 60) continue;
+      const key = Math.floor(sx / cell) + "," + Math.floor(sy / cell);
+      if (used.has(key)) continue;
+      used.add(key); add(n);
+      if (out.length > 2500) break;
+    }
+    const ls = new Map();
+    out.forEach((n) => adj.get(n.id).forEach(({ id, link }) => {
+      if (inSet.has(id) || (litLinks && litLinks.has(link.id))) ls.set(link.id, link);
+    }));
+    shownNodes = out;
+    shownLinks = [...ls.values()].filter((l) => inSet.has(l.source.id) && inSet.has(l.target.id));
+  }
+
+  function joinShown() {
+    const small = shownNodes.length < 1500;
+    linkSel = linkLayer.selectAll("line").data(shownLinks, (d) => d.id).join("line")
       .attr("class", "link")
       .attr("stroke", (d) => META.linkTypes[d.type].color)
       .attr("stroke-width", 1.6)
       .attr("stroke-dasharray", (d) => META.linkTypes[d.type].dash);
-    labelSel = labelLayer.selectAll("text").data(visLinks, (d) => d.id).join("text")
+    labelSel = labelLayer.selectAll("text").data(shownLinks, (d) => d.id).join("text")
       .attr("class", "link-label").attr("text-anchor", "middle").text((d) => d.label);
-    nodeSel = nodeLayer.selectAll("g.node").data(visNodes, (d) => d.id).join((enter) => {
+    nodeSel = nodeLayer.selectAll("g.node").data(shownNodes, (d) => d.id).join((enter) => {
       const g = enter.append("g")
         .attr("class", (d) => "node " + d.kind + (d.cluster === "obit" || d.anon ? " obit" : " core"))
         .on("click", (e, d) => { e.stopPropagation(); select(d.id, true); });
@@ -117,13 +156,13 @@
           labelSel.filter((l) => l.source === d || l.target === d).call(drawLabels);
         }));
     }
-    draw();
-    renderIslandList();
+    linkSel.call(drawLinks);
+    labelSel.call(drawLabels);
+    nodeSel.attr("transform", (d) => `translate(${d.x},${d.y})`);
   }
 
   // ---------- 이름표 겹침 정리 ----------
   // 화면 안에 있는 이름표를 우선순위대로 놓고, 이미 놓인 것과 겹치면 숨긴다.
-  const degree = (n) => adj.get(n.id).length;
   const radius = (n) => (n.kind === "org" ? 8 : 6 + Math.min(degree(n), 8));
   let labelTimer = null;
   function scheduleLabels() {
@@ -131,6 +170,11 @@
     labelTimer = setTimeout(updateLabels, 60);
   }
   function updateLabels() {
+    pickShown();
+    joinShown();
+    applyClasses();
+    const cnt = document.getElementById("island-count");
+    if (cnt) cnt.textContent = `${selected.size}개 섬 선택, ${visNodes.length.toLocaleString()}명 중 ${shownNodes.length.toLocaleString()}명 표시 (확대하면 더 보입니다)`;
     const el = svg.node();
     const W = el.clientWidth, H = el.clientHeight;
     const t = d3.zoomTransform(el);
@@ -138,7 +182,7 @@
     const cell = 60, grid = new Map(), shown = new Set();
     const lit = new Set(nodeSel.filter(".lit, .focus").data().map((d) => d.id));
     const cands = [];
-    visNodes.forEach((n) => {
+    shownNodes.forEach((n) => {
       const sx = t.applyX(n.x), sy = t.applyY(n.y);
       if (sx < -80 || sx > W + 80 || sy < -40 || sy > H + 40) return;
       const isLit = lit.has(n.id);
@@ -189,11 +233,7 @@
     .attr("x2", (d) => d.target.x).attr("y2", (d) => d.target.y);
   const drawLabels = (sel) => sel.attr("x", (d) => (d.source.x + d.target.x) / 2)
     .attr("y", (d) => (d.source.y + d.target.y) / 2 - 3);
-  function draw() {
-    linkSel.call(drawLinks);
-    labelSel.call(drawLabels);
-    nodeSel.attr("transform", (d) => `translate(${d.x},${d.y})`);
-  }
+  function draw() { scheduleLabels(); }
 
   function fitView(duration = 600, subset = visNodes) {
     if (!subset.length) return;
@@ -220,9 +260,10 @@
   const neighborhood = (id) => [byId.get(id), ...adj.get(id).map(({ id: o }) => byId.get(o))];
 
   // ---------- 화면 상태 반영 ----------
+  let litNodes = null, litLinks = null;
+  const visible = (l) => activeTypes.has(l.type);
   function render() {
-    const visible = (l) => activeTypes.has(l.type);
-    let litNodes = null, litLinks = null;
+    litNodes = null; litLinks = null;
     if (pathLinks) {
       litLinks = new Set(pathLinks.map((l) => l.id));
       litNodes = new Set(pathLinks.flatMap((l) => [l.source.id, l.target.id]));
@@ -233,6 +274,9 @@
         if (visible(link)) { litLinks.add(link.id); litNodes.add(id); }
       });
     }
+    scheduleLabels();
+  }
+  function applyClasses() {
     linkSel
       .style("display", (d) => (visible(d) || (litLinks && litLinks.has(d.id)) ? null : "none"))
       .classed("dim", (d) => litLinks && !litLinks.has(d.id))
@@ -242,7 +286,6 @@
       .classed("dim", (d) => litNodes && !litNodes.has(d.id))
       .classed("lit", (d) => litNodes && litNodes.has(d.id))
       .classed("focus", (d) => d.id === focusId);
-    scheduleLabels();
   }
 
   // ---------- 관계 호칭 ----------
