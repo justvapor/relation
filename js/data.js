@@ -195,6 +195,7 @@ window.RELATION_META = {
     family:     { label: "가족",       color: "#d9534f", dash: null },
     management: { label: "창업/경영",  color: "#4a6fa5", dash: null },
     deal:       { label: "투자/인수/분리", color: "#e09f3e", dash: "6 4" },
-    peer:       { label: "학연/동료",  color: "#2a9d8f", dash: "2 4" }
+    peer:       { label: "학연/동료",  color: "#2a9d8f", dash: "2 4" },
+    share:      { label: "주주/지분(DART)", color: "#7b61c9", dash: "4 3" }
   }
 };

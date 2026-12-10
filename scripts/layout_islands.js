@@ -67,6 +67,9 @@ obit.layout = out;
 const head = "// scripts/build_obit_graph.py 와 scripts/layout_islands.js 가 생성한 파일. 직접 고치지 마세요.\n";
 const { links: obitLinks, ...rest } = obit;
 fs.writeFileSync(obitPath, head + "window.RELATION_DATA_OBIT = " + JSON.stringify(rest) + ";\n");
-fs.writeFileSync(obitPath.replace(/\.js$/, ".links.js"), head + "window.RELATION_DATA_OBIT.links = " + JSON.stringify(obitLinks) + ";\n");
+// 간선이 많아 두 파일로 나눈다: links.js 가 앞 절반, links2.js 가 뒤 절반을 이어 붙인다
+const half = Math.ceil(obitLinks.length / 2);
+fs.writeFileSync(obitPath.replace(/\.js$/, ".links.js"), head + "window.RELATION_DATA_OBIT.links = " + JSON.stringify(obitLinks.slice(0, half)) + ";\n");
+fs.writeFileSync(obitPath.replace(/\.js$/, ".links2.js"), head + "window.RELATION_DATA_OBIT.links = window.RELATION_DATA_OBIT.links.concat(" + JSON.stringify(obitLinks.slice(half)) + ");\n");
 console.log(`섬 ${islands.length}개, 가장 큰 섬 ${out.islands[0].size}명 (${out.islands[0].name}), 배치 ${Date.now() - t0}ms`);
 console.log(out.islands.slice(0, 15).map((i) => `${i.name}(${i.size})`).join(" / "));

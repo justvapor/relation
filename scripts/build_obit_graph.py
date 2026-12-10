@@ -203,6 +203,71 @@ def load_weddings():
     return out, stats
 
 
+DART_SRCS = sorted((ROOT / "data").glob("dart_web_*.jsonl"))
+DART_SELF = {"본인", "최대주주", "최대주주본인", "최대주주 본인", "본 인", "최대 주주", "최대주주(본인)"}
+DART_KIN = [  # (관계어 목록, 링크 label = 그 사람이 최대주주에게 누구인지)
+    ({"배우자", "처", "부인", "남편", "배우자(처)"}, "배우자"),
+    ({"자", "자녀", "아들", "딸", "장남", "차남", "삼남", "장녀", "차녀", "삼녀", "자(子)", "녀"}, "자녀"),
+    ({"부", "모", "부친", "모친", "부모"}, "부모"),
+    ({"형", "제", "형제", "자매", "누나", "누이", "동생", "남동생", "여동생", "형제자매", "오빠", "언니", "매"}, "형제자매"),
+    ({"손자", "손녀", "손주", "외손자", "외손녀"}, "손주"),
+    ({"사위"}, "사위"),
+    ({"며느리", "자부"}, "며느리"),
+    ({"조카", "질"}, "조카"),
+    ({"친인척", "친족", "친척", "혈족", "인척", "6촌 이내의 혈족", "4촌 이내의 인척", "6촌이내 혈족",
+      "4촌이내 인척", "처남", "매제", "매형", "제부", "형부", "시숙", "처제", "동서", "올케", "제수", "형수"}, "친인척"),
+]
+DART_PERSON = re.compile(r"[가-힣]{2,4}")
+DART_CORP_JUNK = re.compile(r"\(주\)|㈜|주식회사|\(유\)|\s+")
+
+
+def dart_kin(relate):
+    r = re.sub(r"^(최대주주의|최대주주|본인의)\s*", "", relate.replace(" ", "")).strip()
+    r = re.sub(r"\(.*?\)$", "", r)
+    for words, label in DART_KIN:
+        if r in {w.replace(" ", "") for w in words}:
+            return label
+    return None
+
+
+def load_dart():
+    """DART 사업보고서 '최대주주 및 특수관계인' 표: 회사마다 사업연도별 최신 보고서를 쓴다."""
+    latest = {}
+    for path in DART_SRCS:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            try:
+                r = json.loads(line)
+            except json.JSONDecodeError:   # 수집 중인 파일의 마지막 줄
+                continue
+            m = re.search(r"\((\d{4})\.\d{2}\)", r.get("report", ""))
+            if not m or not r.get("rows"):
+                continue
+            key = (r.get("corp_code") or r["corp_name"], m.group(1))
+            if key not in latest or r["rcpNo"] > latest[key]["rcpNo"]:
+                latest[key] = {**r, "fy": m.group(1)}
+    out = []
+    for r in latest.values():
+        corp = DART_CORP_JUNK.sub("", r["corp_name"])
+        clean = lambda n: re.sub(r"\(.*?\)|\[.*?\]|\s|\*|주\d+\)?$", "", n)  # noqa: E731
+        selfs = [clean(x["nm"]) for x in r["rows"] if x["relate"].replace(" ", "") in {w.replace(" ", "") for w in DART_SELF}]
+        selfs = [n for n in selfs if DART_PERSON.fullmatch(n)]
+        holders = {}
+        for x in r["rows"]:
+            nm = clean(x["nm"])
+            if not DART_PERSON.fullmatch(nm):
+                continue
+            h = holders.setdefault(nm, {"name": nm, "relate": x["relate"], "rt": 0.0})
+            try:
+                h["rt"] += float(x["end_rt"].replace(",", "").replace("%", ""))
+            except ValueError:
+                pass
+        out.append({"corp": corp, "fy": r["fy"], "rcpNo": r["rcpNo"], "self": selfs[0] if selfs else None,
+                     "holders": list(holders.values())})
+    return out
+
+
 def main():
     if not SRC.exists():
         print(f"{SRC} 가 없습니다. 먼저 수집기를 실행하세요.")
@@ -304,6 +369,35 @@ def main():
             kids.append(ck)
         wed_edges.append((kids[0], kids[1], "배우자", j))
 
+    # DART: 최대주주(사람)와 친족 관계, 사람 주주와 회사 지분
+    dart = load_dart()
+    pre_people = set(people) | existing_ids
+    dart_kin_edges = {}     # (holder_key, self_key, label) -> (fy, corp, rcpNo)
+    dart_share = {}         # (holder_key, corp) -> (fy, rt, rcpNo)
+    from obit_parse import Person as _P
+
+    def dart_key(name, corp):
+        k = identity(_P(name=name, title=f"{corp} 주주", public=True))
+        if k and not k.startswith("priv|") and k not in existing_ids:
+            people.setdefault(k, _P(name=name, title=f"{corp} 주주", public=True))
+        return k
+    for rep in dart:
+        sk = dart_key(rep["self"], rep["corp"]) if rep["self"] else None
+        for h in rep["holders"]:
+            label = None if h["name"] == rep["self"] else dart_kin(h["relate"])
+            if h["name"] != rep["self"] and not label:
+                continue
+            hk = dart_key(h["name"], rep["corp"])
+            if label and sk and hk != sk:
+                key = (hk, sk, label)
+                if key not in dart_kin_edges or rep["fy"] > dart_kin_edges[key][0]:
+                    dart_kin_edges[key] = (rep["fy"], rep["corp"], rep["rcpNo"])
+            sh = (hk, rep["corp"])
+            if sh not in dart_share or rep["fy"] > dart_share[sh][0]:
+                dart_share[sh] = (rep["fy"], h["rt"], rep["rcpNo"])
+    stats.update(dart_reports=len(dart), dart_kin=len(dart_kin_edges), dart_share=len(dart_share))
+    corp_oid = lambda c: GROUP_ORG.get(c) or next((v for pre, v in GROUP_PREFIX if c.startswith(pre)), None) or f"org_{c}"  # noqa: E731
+
     # 소속 기관 노드: 같은 기관에 속한 공인 2명 이상이면 기관 노드로 묶는다 (비공개 인물은 소속도 남기지 않음)
     org_members = {}
     for k, p in people.items():
@@ -327,7 +421,17 @@ def main():
     for a, b, _, _ in edges + wed_edges:
         adj.setdefault(a, set()).add(b)
         adj.setdefault(b, set()).add(a)
-    is_public = lambda k: k in existing_ids or k.startswith("ob_") or k in existing_org_ids  # noqa: E731
+    for a, b, _ in dart_kin_edges:
+        adj.setdefault(a, set()).add(b)
+        adj.setdefault(b, set()).add(a)
+    kin_people = {a for a, _, _ in dart_kin_edges} | {b for _, b, _ in dart_kin_edges}
+    # 지분은 친족 관계가 있거나 부고, 결혼으로 이미 관계도에 있는 사람만 (회사와 대주주 한 쌍짜리 섬을 만들지 않는다)
+    dart_share = {k: v for k, v in dart_share.items() if k[0] in kin_people or k[0] in pre_people}
+    for a, c in dart_share:
+        adj.setdefault(a, set()).add(corp_oid(c))
+        adj.setdefault(corp_oid(c), set()).add(a)
+    dart_orgs = {corp_oid(c) for _, c in dart_share}
+    is_public = lambda k: k in existing_ids or k.startswith("ob_") or k in existing_org_ids or k in dart_orgs  # noqa: E731
 
     def prune(adj):
         changed = True
@@ -433,6 +537,26 @@ def main():
         if when:
             link["year"] = when
         links.append(link)
+
+    dart_url = lambda rcp: f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcp}"  # noqa: E731
+    for (a, b, label), (fy, corp, rcp) in dart_kin_edges.items():
+        if a not in keep or b not in keep:
+            continue
+        sa, sb = node_for(a), node_for(b)
+        if (sa, sb, label) in seen:
+            continue
+        seen.add((sa, sb, label))
+        links.append({"source": sa, "target": sb, "type": "family", "label": label, "src": "dart",
+                      "note": f"DART {corp} 사업보고서 {fy} 최대주주 특수관계인", "url": dart_url(rcp)})
+    for (a, corp), (fy, rt, rcp) in dart_share.items():
+        oid = corp_oid(corp)
+        if a not in keep or oid not in keep:
+            continue
+        if oid not in existing_org_ids:
+            nodes.setdefault(oid, {"id": oid, "kind": "org", "name": corp, "cluster": "obit", "title": "DART 공시 회사"})
+        sa = node_for(a)
+        links.append({"source": sa, "target": oid, "type": "share", "label": f"주주 {rt:.2f}%",
+                      "note": f"DART {corp} 사업보고서 {fy} 기말 지분율 {rt:.2f}%", "url": dart_url(rcp)})
 
     stats.update(weddings=len(weddings), weddings_used=len(wed_used))
     stats.update(obits=len(obits), used=len({e[3] for e in edges if e[0] in keep and e[1] in keep}),

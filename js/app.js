@@ -128,7 +128,7 @@
       .attr("class", "link")
       .attr("stroke", (d) => META.linkTypes[d.type].color)
       .attr("stroke-width", 1.6)
-      .attr("stroke-dasharray", (d) => META.linkTypes[d.type].dash);
+      .attr("stroke-dasharray", (d) => d.src === "dart" && d.type === "family" ? "5 3" : META.linkTypes[d.type].dash);
     labelSel = labelLayer.selectAll("text").data(shownLinks, (d) => d.id).join("text")
       .attr("class", "link-label").attr("text-anchor", "middle").text((d) => d.label);
     nodeSel = nodeLayer.selectAll("g.node").data(shownNodes, (d) => d.id).join((enter) => {
@@ -300,7 +300,7 @@
     "시부": "시아버지", "시모": "시어머니", "부군": "남편", "처": "아내", "자부": "며느리", "형님": "형", "누님": "누나" };
   const INVERSE = {
     "사위": "장인/장모", "며느리": "시부모", "손주": "조부모", "손녀": "조부모", "외손주": "외조부모",
-    "부모": "자녀", "장인장모": "사위", "시부모": "며느리",
+    "부모": "자녀", "장인장모": "사위", "시부모": "며느리", "조카": "삼촌/고모/이모",
   };
   // other 가 지금 보는 인물에게 누구인지
   function kinOf(link, otherIsSource) {
