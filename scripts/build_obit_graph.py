@@ -18,6 +18,8 @@ import json
 import re
 import sys
 from datetime import date
+from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -100,7 +102,7 @@ def load_existing():
 def load_obits():
     """부고를 읽어 같은 장례끼리 합친다."""
     merged = []           # [{deceased, mourners{name: Person}, date, sources[]}]
-    by_name, by_mourner = {}, {}
+    by_name, by_mourner, by_any = {}, {}, {}
     stats = {"articles": 0, "entries": 0}
     lines = [line for path in SRCS if path.exists() for line in path.read_text(encoding="utf-8").splitlines()]
     for line in lines:
@@ -126,6 +128,17 @@ def load_obits():
                 if abs((cand["date"] - d).days) <= 7 and len(names & other) / small >= 0.5:
                     target = cand
                     break
+            if target is None and ob.deceased.name:
+                # 고인 이름 표기가 한 글자 다른 같은 장례(배순례/배순예): 성이 같고 상주가 겹치면 합친다
+                for cand in {id(c): c for m in ob.mourners for c in by_any.get(m.name, [])}.values():
+                    cn = cand["deceased"].name
+                    if not similar_name(cn, ob.deceased.name):
+                        continue
+                    other = set(cand["mourners"])
+                    small = min(len(names), len(other)) or 1
+                    if abs((cand["date"] - d).days) <= 7 and len(names & other) >= 2 and len(names & other) / small >= 0.5:
+                        target = cand
+                        break
             src = {"press": art.get("press", ""), "date": art["date"], "url": art.get("url", ""),
                    "via": art.get("via", "")}
             if target is None:
@@ -135,6 +148,11 @@ def load_obits():
                 if not ob.deceased.name:
                     for m in ob.mourners:
                         by_mourner.setdefault(m.name, []).append(target)
+            for m in ob.mourners:
+                if target not in by_any.setdefault(m.name, []):
+                    by_any[m.name].append(target)
+            if ob.deceased.name:
+                target.setdefault("names", Counter())[ob.deceased.name] += 1
             elif ob.deceased.title and not target["deceased"].title:
                 target["deceased"] = ob.deceased
             for m in ob.mourners:
@@ -142,7 +160,20 @@ def load_obits():
                 if old is None or (m.title and not old.title):
                     target["mourners"][m.name] = m
             target["sources"].append(src)
+    for t in merged:
+        names_seen = t.pop("names", None)
+        if names_seen and len(names_seen) > 1:
+            best = names_seen.most_common(1)[0][0]
+            if best != t["deceased"].name:
+                t["deceased"] = replace(t["deceased"], name=best)
     return merged, stats
+
+
+def similar_name(a, b):
+    """성이 같고 길이가 같으며 이름 한 글자만 다르면 같은 사람의 다른 표기로 본다."""
+    if not a or not b or a == b or len(a) != len(b) or len(a) < 3 or a[0] != b[0]:
+        return False
+    return sum(x != y for x, y in zip(a, b)) == 1
 
 
 def load_weddings():
