@@ -31,6 +31,10 @@ KINDS = {
     "obit": {"queries": ["부고", "부음"], "step": 7, "title": re.compile(r"부고|부음|訃")},
     "wed": {"queries": ["화촉 장남", "화촉 장녀", "결혼 장남", "결혼 장녀"], "step": 31,
             "title": re.compile(r"화촉|결혼|혼사|혼례|장남|장녀|차남|차녀")},
+    # 결혼란이 드문 해에 쓰는 넓은 검색어: 재벌, 고위 인사 집안의 결혼식 기사를 잡는다
+    "wedx": {"queries": ["결혼식 장남", "결혼식 차남", "결혼식 장녀", "결혼식 차녀",
+                         "결혼 차남", "결혼 차녀", "화촉 차남", "화촉 차녀"], "step": 31,
+             "title": re.compile(r"화촉|결혼|혼사|혼례|장남|장녀|차남|차녀")},
 }
 
 
@@ -200,9 +204,9 @@ def main():
                         rec["date"] = rec.pop("_ds")
                     rec.pop("_ds", None)
                     rec["via"] = "네이버 뉴스"
-                    files[kind].write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    files["obit" if kind == "obit" else "wed"].write(json.dumps(rec, ensure_ascii=False) + "\n")
                     n += 1
-                files[kind].flush()
+                files["obit" if kind == "obit" else "wed"].flush()
                 done.write_text("")
               except RuntimeError as e:
                 print(f"  [{kind}] {ds} 구간 건너뜀(다음 실행에서 재시도): {e}", flush=True)
