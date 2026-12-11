@@ -174,7 +174,7 @@
     joinShown();
     applyClasses();
     const cnt = document.getElementById("island-count");
-    if (cnt) cnt.textContent = `${selected.size}개 섬 선택, ${visNodes.length.toLocaleString()}명 중 ${shownNodes.length.toLocaleString()}명 표시 (확대하면 더 보입니다)`;
+    if (cnt) cnt.textContent = `${selected.size}개 섬 선택, ${visNodes.length.toLocaleString()}명 중 ${shownNodes.length.toLocaleString()}명 표시${shownNodes.length < visNodes.length ? " (확대하면 더 보입니다)" : ""}`;
     const el = svg.node();
     const W = el.clientWidth, H = el.clientHeight;
     const t = d3.zoomTransform(el);
@@ -426,6 +426,20 @@
   const doSearch = () => { const n = resolve(search.value); if (n) select(n.id, true); };
   search.addEventListener("change", doSearch);
   search.addEventListener("keydown", (e) => { if (e.key === "Enter") doSearch(); });
+
+  // ---------- 랜덤 인물 (위키의 '임의 문서'처럼) ----------
+  // 이름이 공개된 인물 중 가족 관계가 있고 연결이 3개 이상인 사람만 뽑는다.
+  const randomPool = searchable.filter((n) => n.kind === "person" && /^[가-힣]{2,4}$/.test(n.name) && !["고인", "비공개", "미상"].includes(n.name) &&
+    adj.get(n.id).length >= 3 && adj.get(n.id).some(({ link }) => link.type === "family"));
+  document.getElementById("random").addEventListener("click", () => {
+    if (!randomPool.length) return;
+    const n = randomPool[Math.floor(Math.random() * randomPool.length)];
+    selected.clear();
+    selected.add(islandOf.get(n.id));
+    rebuild();
+    search.value = keyOf(n);
+    select(n.id, true);
+  });
 
   // ---------- 섬 선택 ----------
   const islandList = document.getElementById("island-list");
