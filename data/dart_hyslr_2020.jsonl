@@ -3100,3 +3100,13 @@
 {"corp_code": "01336461", "corp_name": "뉴로메카", "stock_code": "", "year": 2020, "rows": []}
 {"corp_code": "00814786", "corp_name": "티엔엔터테인먼트", "stock_code": "", "year": 2020, "rows": [{"rcept_no": "20210423000574", "corp_cls": "K", "corp_code": "00814786", "corp_name": "티엔엔터테인먼트", "stock_knd": "보통주", "nm": "뉴원글로벌조합", "relate": "최대주주", "bsis_posesn_stock_co": "5,372,340", "bsis_posesn_stock_qota_rt": "18.35", "trmend_posesn_stock_co": "4,974,145", "trmend_posesn_stock_qota_rt": "16.99", "rm": "-", "stlm_dt": "2020-06-30"}, {"rcept_no": "20210423000574", "corp_cls": "K", "corp_code": "00814786", "corp_name": "티엔엔터테인먼트", "stock_knd": "보통주", "nm": "계", "bsis_posesn_stock_co": "5,372,340", "bsis_posesn_stock_qota_rt": "18.35", "trmend_posesn_stock_co": "4,974,145", "trmend_posesn_stock_qota_rt": "16.99", "rm": "-", "stlm_dt": "2020-06-30"}, {"rcept_no": "20210423000574", "corp_cls": "K", "corp_code": "00814786", "corp_name": "티엔엔터테인먼트", "stock_knd": "-", "nm": "계", "bsis_posesn_stock_co": "-", "bsis_posesn_stock_qota_rt": "-", "trmend_posesn_stock_co": "-", "trmend_posesn_stock_qota_rt": "-", "rm": "-", "stlm_dt": "2020-06-30"}]}
 {"corp_code": "01026157", "corp_name": "쏘카", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01372782", "corp_name": "엑스게이트", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01341630", "corp_name": "이노에이엑스", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01594764", "corp_name": "신한제9호기업인수목적", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01516456", "corp_name": "인벤티지랩", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01513699", "corp_name": "포바이포", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01288827", "corp_name": "HPSP", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "00302236", "corp_name": "태양3C", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01534577", "corp_name": "청담글로벌", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "00945776", "corp_name": "지슨", "stock_code": "", "year": 2020, "rows": []}
+{"corp_code": "01616482", "corp_name": "신한제10호기업인수목적", "stock_code": "", "year": 2020, "rows": []}
