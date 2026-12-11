@@ -41,6 +41,18 @@ def listed_corps(key):
     """상장사(종목코드가 있는 회사) 목록. corpCode.xml 은 하루 한 번만 받는다."""
     CACHE.mkdir(parents=True, exist_ok=True)
     xml_path = CACHE / "corpCode.xml"
+    if not xml_path.exists() and os.environ.get("DART_CORPS_FROM_WEB"):
+        # corpCode.xml 내려받기가 매우 느릴 때: 공시 화면 수집분의 회사 코드를 쓴다
+        seen = {}
+        for p in sorted((ROOT / "data").glob("dart_web_*.jsonl")):
+            for line in p.read_text(encoding="utf-8").splitlines():
+                try:
+                    d = json.loads(line)
+                except ValueError:
+                    continue
+                seen.setdefault(d["corp_code"], {"corp_code": d["corp_code"],
+                                                 "corp_name": d["corp_name"], "stock_code": ""})
+        return list(seen.values())
     if not xml_path.exists() or time.time() - xml_path.stat().st_mtime > 86400:
         raw = call("corpCode.xml", key)
         if raw[:1] == b"{":

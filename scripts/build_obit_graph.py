@@ -203,7 +203,18 @@ def load_weddings():
     return out, stats
 
 
-DART_SRCS = sorted((ROOT / "data").glob("dart_web_*.jsonl"))
+DART_SRCS = sorted((ROOT / "data").glob("dart_web_*.jsonl")) + sorted((ROOT / "data").glob("dart_hyslr_*.jsonl"))
+
+
+def dart_api_norm(r):
+    """Open DART API(hyslrSttus) 한 줄을 공시 화면 수집 형식으로 맞춘다."""
+    rows = r.get("rows") or []
+    if not rows:
+        return None
+    return {"rcpNo": rows[0].get("rcept_no", ""), "corp_code": r["corp_code"], "corp_name": r["corp_name"],
+            "report": f"사업보고서 ({r['year']}.12)",
+            "rows": [{"nm": x.get("nm") or "", "relate": x.get("relate") or "",
+                      "end_rt": x.get("trmend_posesn_stock_qota_rt") or ""} for x in rows]}
 DART_SELF = {"본인", "최대주주", "최대주주본인", "최대주주 본인", "본 인", "최대 주주", "최대주주(본인)"}
 DART_KIN = [  # (관계어 목록, 링크 label = 그 사람이 최대주주에게 누구인지)
     ({"배우자", "처", "부인", "남편", "배우자(처)"}, "배우자"),
@@ -241,6 +252,10 @@ def load_dart():
                 r = json.loads(line)
             except json.JSONDecodeError:   # 수집 중인 파일의 마지막 줄
                 continue
+            if "year" in r and "rcpNo" not in r:
+                r = dart_api_norm(r)
+                if r is None:
+                    continue
             m = re.search(r"\((\d{4})\.\d{2}\)", r.get("report", ""))
             if not m or not r.get("rows"):
                 continue
